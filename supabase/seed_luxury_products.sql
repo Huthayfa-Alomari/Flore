@@ -176,7 +176,7 @@ SELECT seed.* FROM (VALUES
  ARRAY['https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/d4bfd0d42921.jpg'],
  'تشكيلة عصاريات ملونة في وعاء أبيض أنيق؛ زينة مكتب لا تذبل مع النسيان. هدية عملية أنيقة للزملاء والمعلمين، وتروى مرة كل أسبوعين بملعقة ماء واحدة.',
  'Colourful succulents in a sleek white bowl — desk greenery that forgives neglect, watered just weekly.',
- NULL, NULL, true, false, now() - interval '23 hours'
+ NULL, NULL, true, false, now() - interval '23 hours')
 ) AS seed(name, name_en, category, price, currency, image, images, description, description_en, badge, badge_color, in_stock, ar_enabled, created_at)
 WHERE NOT EXISTS (
   SELECT 1 FROM products existing WHERE lower(existing.name) = lower(seed.name)
