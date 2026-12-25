@@ -29,9 +29,10 @@ export async function POST(request: NextRequest, { params }: { params: { orderId
         return NextResponse.json({ error: 'File must be between 1 byte and 15MB' }, { status: 400 })
     }
 
-    const mediaType: 'audio' | 'video' | null = file.type.startsWith('audio/')
+    const mimeType = file.type.toLowerCase()
+    const mediaType: 'audio' | 'video' | null = mimeType.startsWith('audio/webm')
         ? 'audio'
-        : file.type.startsWith('video/')
+        : mimeType.startsWith('video/webm')
             ? 'video'
             : null
     if (!mediaType) return NextResponse.json({ error: 'Invalid file type' }, { status: 400 })
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest, { params }: { params: { orderId
     const serviceClient = createServiceClient()
     const { data: order, error: orderError } = await serviceClient
         .from('orders')
-        .select('id, gift_token')
+        .select('id, gift_token, gift_media_url')
         .eq('tracking_token', accessToken)
         .maybeSingle()
 
@@ -48,6 +49,9 @@ export async function POST(request: NextRequest, { params }: { params: { orderId
         return NextResponse.json({ error: 'Unable to verify order' }, { status: 500 })
     }
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 })
+    if (order.gift_media_url) {
+        return NextResponse.json({ error: 'Gift media has already been uploaded for this order' }, { status: 409 })
+    }
 
     const filePath = `${order.id}/${crypto.randomUUID()}.webm`
     const { error: uploadError } = await serviceClient.storage
