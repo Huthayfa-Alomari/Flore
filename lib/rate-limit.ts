@@ -122,9 +122,13 @@ export async function checkRateLimit(
 
 /** استخراج عنوان IP الحقيقي للعميل خلف بروكسي Vercel */
 export function getClientIp(request: Request): string {
+    // Prefer the platform-set single-hop address; never trust a client-supplied first X-Forwarded-For value.
+    const realIp = request.headers.get('x-real-ip')
+    if (realIp) return realIp.trim()
+
     const forwardedFor = request.headers.get('x-forwarded-for')
-    if (forwardedFor) return forwardedFor.split(',')[0].trim()
-    return request.headers.get('x-real-ip') || 'unknown'
+    if (forwardedFor) return forwardedFor.split(',').pop()?.trim() || 'unknown'
+    return 'unknown'
 }
 
 /** True when either Upstash or the Supabase database fallback is available. */
