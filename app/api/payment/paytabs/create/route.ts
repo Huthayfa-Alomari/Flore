@@ -1,10 +1,12 @@
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
 const CreatePaymentSchema = z.object({
     orderId: z.string().uuid(),
+    trackingToken: z.string().uuid(),
 })
 
 export async function POST(request: NextRequest) {
@@ -26,13 +28,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: parsed.error.format() }, { status: 400 })
     }
 
-    const { orderId } = parsed.data
+    const { orderId, trackingToken } = parsed.data
 
     // نجيب مبلغ الطلب الحقيقي من قاعدة البيانات — أبداً لا نثق بمبلغ من المتصفح
-    const { data: order } = await supabase
+    const serviceClient = createServiceClient()
+    const { data: order } = await serviceClient
         .from('orders')
-        .select('total, user_id, customer_phone, customer_name, payment_status')
+        .select('id, total, user_id, customer_phone, customer_name, payment_status, tracking_token')
         .eq('id', orderId)
+        .eq('tracking_token', trackingToken)
         .single()
 
     if (!order) {
@@ -62,7 +66,7 @@ export async function POST(request: NextRequest) {
             cart_currency: 'JOD',
             cart_amount: order.total,
             callback: `${process.env.NEXT_PUBLIC_APP_URL}/api/payment/paytabs/callback`,
-            return: `${process.env.NEXT_PUBLIC_APP_URL}/tracking/${orderId}`,
+            return: `${process.env.NEXT_PUBLIC_APP_URL}/tracking/${trackingToken}`,
             customer_details: {
                 name: order.customer_name || 'Floré Customer',
                 email: `${order.customer_phone}@floreguest.jo`,
