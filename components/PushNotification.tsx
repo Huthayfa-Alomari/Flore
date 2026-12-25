@@ -2,18 +2,29 @@
 
 import { useEffect, useState } from 'react'
 import { Bell, BellOff, Loader2 } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
 
 export function PushNotification() {
   const [isSupported, setIsSupported] = useState(false)
   const [isSubscribed, setIsSubscribed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
 
   useEffect(() => {
     setMounted(true)
     if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
       setIsSupported(true)
-      void checkSubscription()
+      const supabase = createClient()
+      void supabase.auth.getUser().then(({ data }) => {
+        setIsAuthenticated(!!data.user)
+        if (data.user) void checkSubscription()
+      })
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        setIsAuthenticated(!!session?.user)
+        if (session?.user) void checkSubscription()
+      })
+      return () => subscription.unsubscribe()
     }
   }, [])
 
@@ -99,7 +110,7 @@ export function PushNotification() {
     }
   }
 
-  if (!mounted || !isSupported) return null
+  if (!mounted || !isSupported || !isAuthenticated) return null
 
   return (
     <button
