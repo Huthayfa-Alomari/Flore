@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { orderId, trackingToken } = parsed.data
+    const appOrigin = new URL(request.url).origin
 
     // نجيب مبلغ الطلب الحقيقي من قاعدة البيانات — أبداً لا نثق بمبلغ من المتصفح
     const serviceClient = createServiceClient()
@@ -65,8 +66,8 @@ export async function POST(request: NextRequest) {
             cart_description: `FLORÉ Order #${orderId.slice(0, 8)}`,
             cart_currency: 'JOD',
             cart_amount: order.total,
-            callback: `${process.env.NEXT_PUBLIC_APP_URL}/api/payment/paytabs/callback`,
-            return: `${process.env.NEXT_PUBLIC_APP_URL}/tracking/${trackingToken}`,
+            callback: `${appOrigin}/api/payment/paytabs/callback`,
+            return: `${appOrigin}/tracking/${trackingToken}`,
             customer_details: {
                 name: order.customer_name || 'Floré Customer',
                 email: `${order.customer_phone}@floreguest.jo`,
