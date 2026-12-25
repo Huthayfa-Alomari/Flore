@@ -602,26 +602,17 @@ CREATE POLICY "Users can create orders" ON orders
     user_id = auth.uid() OR user_id IS NULL
   );
 
-CREATE POLICY "Admin can update orders" ON orders
-  FOR UPDATE USING (
-    public.is_flore_admin()
-  );
-
--- السائق المُعيَّن على طلب يقدر يحدّث موقعه وحالته الحية فقط (مسار delivery/update يعتمد على هذا)
-CREATE POLICY "Assigned driver can update delivery info" ON orders
-  FOR UPDATE USING (driver_id = auth.uid());
+CREATE POLICY "Admins and assigned drivers can update orders" ON orders
+  FOR UPDATE
+  USING (public.is_flore_admin() OR driver_id = auth.uid())
+  WITH CHECK (public.is_flore_admin() OR driver_id = auth.uid());
 
 -- Profiles: users can see/update their own
-CREATE POLICY "Users can view own profile" ON profiles
-  FOR SELECT USING (id = auth.uid());
+CREATE POLICY "Users and admins can view profiles" ON profiles
+  FOR SELECT USING (id = auth.uid() OR public.is_flore_admin());
 
 CREATE POLICY "Users can update own profile" ON profiles
   FOR UPDATE USING (id = auth.uid());
-
-CREATE POLICY "Admin can view all profiles" ON profiles
-  FOR SELECT USING (
-    public.is_flore_admin()
-  );
 
 -- Wishlist: users can CRUD their own
 CREATE POLICY "Users can CRUD own wishlist" ON wishlist
@@ -640,28 +631,48 @@ CREATE POLICY "Users can manage own subscriptions" ON push_subscriptions
 -- Atelier tables: readable by everyone, writable by admin only
 CREATE POLICY "Flower types are viewable by everyone" ON flower_types
   FOR SELECT USING (true);
-CREATE POLICY "Flower types are writable by admin only" ON flower_types
-  FOR ALL USING (public.is_flore_admin());
+CREATE POLICY "Flower types insert by admin" ON flower_types
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Flower types update by admin" ON flower_types
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Flower types delete by admin" ON flower_types
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Wrap options are viewable by everyone" ON wrap_options
   FOR SELECT USING (true);
-CREATE POLICY "Wrap options are writable by admin only" ON wrap_options
-  FOR ALL USING (public.is_flore_admin());
+CREATE POLICY "Wrap options insert by admin" ON wrap_options
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Wrap options update by admin" ON wrap_options
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Wrap options delete by admin" ON wrap_options
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Vase options are viewable by everyone" ON vase_options
   FOR SELECT USING (true);
-CREATE POLICY "Vase options are writable by admin only" ON vase_options
-  FOR ALL USING (public.is_flore_admin());
+CREATE POLICY "Vase options insert by admin" ON vase_options
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Vase options update by admin" ON vase_options
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Vase options delete by admin" ON vase_options
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Greenery options are viewable by everyone" ON greenery_options
   FOR SELECT USING (true);
-CREATE POLICY "Greenery options are writable by admin only" ON greenery_options
-  FOR ALL USING (public.is_flore_admin());
+CREATE POLICY "Greenery options insert by admin" ON greenery_options
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Greenery options update by admin" ON greenery_options
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Greenery options delete by admin" ON greenery_options
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Bouquet sizes are viewable by everyone" ON bouquet_sizes
   FOR SELECT USING (true);
-CREATE POLICY "Bouquet sizes are writable by admin only" ON bouquet_sizes
-  FOR ALL USING (public.is_flore_admin());
+CREATE POLICY "Bouquet sizes insert by admin" ON bouquet_sizes
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Bouquet sizes update by admin" ON bouquet_sizes
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Bouquet sizes delete by admin" ON bouquet_sizes
+  FOR DELETE USING (public.is_flore_admin());
 
 -- سجل توليد الصور: يُدار حصراً عبر service role من مسارات السيرفر
 CREATE POLICY "No client access to ai_generation_logs" ON ai_generation_logs
