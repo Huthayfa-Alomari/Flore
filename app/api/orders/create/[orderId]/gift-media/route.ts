@@ -35,24 +35,26 @@ export async function POST(request: NextRequest, { params }: { params: { orderId
         return NextResponse.json({ error: 'Invalid file type' }, { status: 400 })
     }
 
-    // تحقق أن الطالب هو فعلاً صاحب الطلب (مسجل أو ضيف بنفس رقم الهاتف)
-    const { data: order } = await supabase
+    // Read through service role so guest orders remain private under RLS.
+    // Ownership is still checked explicitly before any upload or mutation.
+    const serviceClient = createServiceClient()
+    const { data: order } = await serviceClient
         .from('orders')
         .select('user_id, customer_phone, gift_token')
         .eq('id', orderId)
-        .single()
+        .maybeSingle()
 
     if (!order) {
         return NextResponse.json({ error: 'Order not found' }, { status: 404 })
     }
 
-    const isOwner = order.user_id ? order.user_id === user?.id : order.customer_phone === customerPhone
+    const isOwner = order.user_id
+        ? order.user_id === user?.id
+        : Boolean(customerPhone && order.customer_phone === customerPhone.trim())
 
     if (!isOwner) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
-
-    const serviceClient = createServiceClient()
     const ext = mediaType === 'video' ? 'webm' : 'webm'
     const fileName = `${orderId}-${Date.now()}.${ext}`
     const arrayBuffer = await file.arrayBuffer()
