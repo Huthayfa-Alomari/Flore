@@ -473,6 +473,13 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('atelier-previews', 'atelier-previews', true)
 ON CONFLICT (id) DO NOTHING;
 
+-- Private gift audio/video; server-side routes issue short-lived signed URLs.
+INSERT INTO storage.buckets (id, name, public, file_size_limit)
+VALUES ('gift-media', 'gift-media', false, 15728640)
+ON CONFLICT (id) DO UPDATE
+SET public = false,
+    file_size_limit = EXCLUDED.file_size_limit;
+
 -- ============================================
 -- RLS POLICIES (Phase 3 Security)
 -- ============================================
