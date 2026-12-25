@@ -61,7 +61,7 @@ export interface Order {
   payment_status: string;
   payment_transaction_id: string | null;
   stripe_session_id: string | null;
-  delivery_address: string;
+  delivery_address: string | null;
   delivery_region: string | null;
   delivery_notes: string | null;
   delivery_time_slot: string | null;
@@ -71,6 +71,7 @@ export interface Order {
   is_anonymous_gift: boolean;
   awaiting_recipient_address: boolean;
   recipient_name: string | null;
+  recipient_phone: string | null;
   recipient_address_token: string | null;
   driver_id: string | null;
   driver_lat: number | null;
