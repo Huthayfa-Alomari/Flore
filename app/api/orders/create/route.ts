@@ -345,7 +345,7 @@ export async function POST(request: NextRequest) {
         orderResult = await supabase.from('orders').insert(orderData).select('id, tracking_token, recipient_address_token').single()
     } else {
         const serviceClient = createServiceClient()
-        orderResult = await serviceClient.from('orders').insert(orderData).select('id, recipient_address_token').single()
+        orderResult = await serviceClient.from('orders').insert(orderData).select('id, tracking_token, recipient_address_token').single()
     }
 
     if (orderResult.error) {
