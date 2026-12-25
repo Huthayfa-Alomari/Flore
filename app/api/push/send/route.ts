@@ -7,6 +7,19 @@ import webpush from 'web-push'
 
 export const runtime = 'nodejs'
 
+const ALLOWED_PUSH_HOSTS = ['fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com']
+
+function isTrustedPushEndpoint(value: string) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && ALLOWED_PUSH_HOSTS.some((host) =>
+      url.hostname === host || url.hostname.endsWith(`.${host}`)
+    )
+  } catch {
+    return false
+  }
+}
+
 let vapidConfigured = false
 
 function ensureVapidConfigured() {
@@ -88,13 +101,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No push subscription found' }, { status: 404 })
     }
 
+    const trustedSubscriptions = subscriptions.filter((sub) => isTrustedPushEndpoint(sub.endpoint))
+    if (trustedSubscriptions.length !== subscriptions.length) {
+      console.error('[push/send] Ignored untrusted subscription endpoint(s)')
+    }
+    if (!trustedSubscriptions.length) {
+      return NextResponse.json({ error: 'No valid push subscription found' }, { status: 404 })
+    }
+
     const payload = JSON.stringify({
       title: parsed.data.title,
       body: parsed.data.body,
       url: targetUrl,
     })
 
-    const results = await Promise.allSettled(subscriptions.map(async (sub) => {
+    const results = await Promise.allSettled(trustedSubscriptions.map(async (sub) => {
       try {
         await webpush.sendNotification({
           endpoint: sub.endpoint,
