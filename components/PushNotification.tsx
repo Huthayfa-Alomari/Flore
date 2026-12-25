@@ -17,9 +17,14 @@ export function PushNotification() {
     }
   }, [])
 
+  const getPushRegistration = async () => {
+    await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    return navigator.serviceWorker.ready
+  }
+
   const checkSubscription = async () => {
     try {
-      const registration = await navigator.serviceWorker.ready
+      const registration = await getPushRegistration()
       const subscription = await registration.pushManager.getSubscription()
       setIsSubscribed(!!subscription)
     } catch (error) {
@@ -41,7 +46,7 @@ export function PushNotification() {
       const { publicKey } = await keyResponse.json()
       if (!publicKey) throw new Error('مفتاح الإشعارات العام غير مضبوط على الخادم.')
 
-      const registration = await navigator.serviceWorker.ready
+      const registration = await getPushRegistration()
       const existing = await registration.pushManager.getSubscription()
       const subscription = existing || await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -70,7 +75,7 @@ export function PushNotification() {
     if (loading) return
     setLoading(true)
     try {
-      const registration = await navigator.serviceWorker.ready
+      const registration = await getPushRegistration()
       const subscription = await registration.pushManager.getSubscription()
       if (!subscription) {
         setIsSubscribed(false)
