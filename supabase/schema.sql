@@ -154,6 +154,7 @@ CREATE INDEX idx_ai_generation_logs_identifier
 -- 7. جدول الطلبات الشامل والمحمي (Orders Table)
 CREATE TABLE orders (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tracking_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL, -- يكون NULL في حال الـ Guest
     customer_name TEXT NOT NULL,
     customer_phone TEXT NOT NULL,
