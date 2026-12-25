@@ -58,6 +58,7 @@ Fill in your Supabase credentials and other API keys.
    - Create a new, empty Supabase project.
    - Run the SQL schema from `supabase/schema.sql` only for a fresh installation.
    - Run the seed data.
+   - The app uses an atomic Supabase-backed rate-limit fallback when Upstash credentials are not configured. Keep `SUPABASE_SERVICE_ROLE_KEY` server-only; never expose it with a `NEXT_PUBLIC_` prefix.
 
 > ⚠️ **Important:** `supabase/schema.sql` is a destructive fresh-install script: it drops and recreates application tables. Never run it against an existing project or production database. For existing installations, apply only the ordered, reviewed files in `supabase/migrations/`.
 
