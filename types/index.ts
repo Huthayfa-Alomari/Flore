@@ -52,6 +52,7 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
+  tracking_token: string;
   user_id: string | null;
   items: OrderItem[];
   total: number;
