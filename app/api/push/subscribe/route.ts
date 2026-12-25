@@ -1,44 +1,54 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
+
+const SubscriptionSchema = z.object({
+  endpoint: z.string().url().max(2048).refine((value) => value.startsWith('https://'), 'HTTPS endpoint required'),
+  keys: z.object({
+    p256dh: z.string().min(20).max(256),
+    auth: z.string().min(10).max(256),
+  }),
+})
 
 export async function POST(request: Request) {
-  const supabase = createClient()
+  const limited = await checkRateLimit(getClientIp(request), 'strict')
+  if (limited) return limited
 
-  // 1. التحقق من هوية المستخدم الحالية من السيرفر
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
+  const supabase = createClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  let body: unknown
   try {
-    const subscription = await request.json()
-
-    // التحقق من أن البيانات القادمة تحتوي على المفاتيح المطلوبة لمنع الـ Runtime Errors
-    if (!subscription || !subscription.endpoint || !subscription.keys) {
-      return NextResponse.json({ error: 'Invalid subscription object' }, { status: 400 })
-    }
-
-    // 2. تخزين أو تحديث بيانات الاشتراك بأمان
-    const { error } = await supabase
-      .from('push_subscriptions')
-      .upsert({
-        user_id: user.id,
-        endpoint: subscription.endpoint,
-        p256dh: subscription.keys.p256dh,
-        auth: subscription.keys.auth,
-        updated_at: new Date().toISOString() // لتوثيق وقت التحديث المباشر
-      }, {
-        // نمرر الحقول كمصفوفة مدعومة أو نترك الـ Supabase يتعامل مع الـ Primary/Unique Key تلقائياً
-        onConflict: 'endpoint'
-      })
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    return NextResponse.json({ success: true })
-
-  } catch (err: any) {
-    return NextResponse.json({ error: 'Internal Server Error', details: err.message }, { status: 500 })
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
+
+  const parsed = SubscriptionSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Invalid push subscription' }, { status: 400 })
+  }
+
+  const { endpoint, keys } = parsed.data
+  const { error } = await supabase
+    .from('push_subscriptions')
+    .upsert({
+      user_id: user.id,
+      endpoint,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+      subscription: parsed.data,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id,endpoint' })
+
+  if (error) {
+    console.error('[push/subscribe] Database error:', error)
+    return NextResponse.json({ error: 'Could not save push subscription' }, { status: 500 })
+  }
+
+  return NextResponse.json({ success: true })
 }
