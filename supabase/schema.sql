@@ -467,6 +467,24 @@ ON CONFLICT (id) DO NOTHING;
 -- RLS POLICIES (Phase 3 Security)
 -- ============================================
 
+-- SECURITY DEFINER helper avoids recursive RLS evaluation on user_roles.
+CREATE OR REPLACE FUNCTION public.is_flore_admin()
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_roles
+    WHERE user_id = auth.uid() AND role = 'admin'
+  );
+$;
+
+REVOKE ALL ON FUNCTION public.is_flore_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_flore_admin() TO anon, authenticated;
+
 -- Enable RLS on all tables
 ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
@@ -487,17 +505,17 @@ CREATE POLICY "Products are viewable by everyone" ON products
 
 CREATE POLICY "Products are insertable by admin only" ON products
   FOR INSERT WITH CHECK (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 CREATE POLICY "Products are updatable by admin only" ON products
   FOR UPDATE USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 CREATE POLICY "Products are deletable by admin only" ON products
   FOR DELETE USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 -- Orders: المستخدم يرى طلباته فقط، والأدمن يرى جميع الطلبات.
@@ -506,7 +524,7 @@ CREATE POLICY "Products are deletable by admin only" ON products
 CREATE POLICY "Users and admins can view orders" ON orders
   FOR SELECT USING (
     user_id = auth.uid()
-    OR EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    OR public.is_flore_admin()
   );
 
 CREATE POLICY "Users can create orders" ON orders
@@ -516,7 +534,7 @@ CREATE POLICY "Users can create orders" ON orders
 
 CREATE POLICY "Admin can update orders" ON orders
   FOR UPDATE USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 -- السائق المُعيَّن على طلب يقدر يحدّث موقعه وحالته الحية فقط (مسار delivery/update يعتمد على هذا)
@@ -532,7 +550,7 @@ CREATE POLICY "Users can update own profile" ON profiles
 
 CREATE POLICY "Admin can view all profiles" ON profiles
   FOR SELECT USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 -- Wishlist: users can CRUD their own
@@ -542,7 +560,7 @@ CREATE POLICY "Users can CRUD own wishlist" ON wishlist
 -- User roles: admin only
 CREATE POLICY "Admin can manage roles" ON user_roles
   FOR ALL USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 -- Push subscriptions: users can manage their own
@@ -553,27 +571,27 @@ CREATE POLICY "Users can manage own subscriptions" ON push_subscriptions
 CREATE POLICY "Flower types are viewable by everyone" ON flower_types
   FOR SELECT USING (true);
 CREATE POLICY "Flower types are writable by admin only" ON flower_types
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+  FOR ALL USING (public.is_flore_admin());
 
 CREATE POLICY "Wrap options are viewable by everyone" ON wrap_options
   FOR SELECT USING (true);
 CREATE POLICY "Wrap options are writable by admin only" ON wrap_options
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+  FOR ALL USING (public.is_flore_admin());
 
 CREATE POLICY "Vase options are viewable by everyone" ON vase_options
   FOR SELECT USING (true);
 CREATE POLICY "Vase options are writable by admin only" ON vase_options
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+  FOR ALL USING (public.is_flore_admin());
 
 CREATE POLICY "Greenery options are viewable by everyone" ON greenery_options
   FOR SELECT USING (true);
 CREATE POLICY "Greenery options are writable by admin only" ON greenery_options
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+  FOR ALL USING (public.is_flore_admin());
 
 CREATE POLICY "Bouquet sizes are viewable by everyone" ON bouquet_sizes
   FOR SELECT USING (true);
 CREATE POLICY "Bouquet sizes are writable by admin only" ON bouquet_sizes
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+  FOR ALL USING (public.is_flore_admin());
 
 -- سجل توليد الصور: يُدار حصراً عبر service role من مسارات السيرفر
 CREATE POLICY "No client access to ai_generation_logs" ON ai_generation_logs
