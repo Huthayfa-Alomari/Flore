@@ -23,6 +23,6 @@ DROP POLICY IF EXISTS "Users and admins can view orders" ON public.orders;
 
 CREATE POLICY "Users and admins can view orders" ON public.orders
   FOR SELECT USING (
-    (auth.uid() IS NOT NULL AND user_id = auth.uid())
-    OR public.is_flore_admin()
+    ((SELECT auth.uid()) IS NOT NULL AND user_id = (SELECT auth.uid()))
+    OR (SELECT public.is_flore_admin())
   );
