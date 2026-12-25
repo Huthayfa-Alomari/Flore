@@ -127,7 +127,7 @@ export function getClientIp(request: Request): string {
     return request.headers.get('x-real-ip') || 'unknown'
 }
 
-/** True only when the distributed limiter is available; AI routes use this to fail closed in production. */
+/** True when either Upstash or the Supabase database fallback is available. */
 export function isRateLimitConfigured(): boolean {
     return redis !== null || Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
 }
