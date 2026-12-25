@@ -9,9 +9,13 @@ function verifyReturnSignature(fields: Record<string, string>, serverKey: string
     const unsignedFields = Object.fromEntries(
         Object.entries(fields).filter(([key, value]) => key !== 'signature' && value !== '')
     )
+    // Match PHP http_build_query / application/x-www-form-urlencoded encoding used in PayTabs examples.
+    const formEncode = (value: string) => encodeURIComponent(value)
+        .replace(/[!'()*~]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+        .replace(/%20/g, '+')
     const query = Object.keys(unsignedFields)
         .sort()
-        .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(unsignedFields[key])}`)
+        .map((key) => `${formEncode(key)}=${formEncode(unsignedFields[key])}`)
         .join('&')
 
     const expected = crypto.createHmac('sha256', serverKey).update(query, 'utf8').digest()
