@@ -13,19 +13,21 @@ export function PushNotification() {
 
   useEffect(() => {
     setMounted(true)
-    if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
-      setIsSupported(true)
-      const supabase = createClient()
-      void supabase.auth.getUser().then(({ data }) => {
-        setIsAuthenticated(!!data.user)
-        if (data.user) void checkSubscription()
-      })
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-        setIsAuthenticated(!!session?.user)
-        if (session?.user) void checkSubscription()
-      })
-      return () => subscription.unsubscribe()
+    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+      return
     }
+
+    setIsSupported(true)
+    const supabase = createClient()
+    void supabase.auth.getUser().then(({ data }) => {
+      setIsAuthenticated(!!data.user)
+      if (data.user) void checkSubscription()
+    })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(!!session?.user)
+      if (session?.user) void checkSubscription()
+    })
+    return () => subscription.unsubscribe()
   }, [])
 
   const getPushRegistration = async () => {
@@ -139,5 +141,9 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - base64String.length % 4) % 4)
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
   const rawData = window.atob(base64)
-  return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)))
+  const output = new Uint8Array(rawData.length)
+  for (let index = 0; index < rawData.length; index += 1) {
+    output[index] = rawData.charCodeAt(index)
+  }
+  return output
 }
