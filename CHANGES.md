@@ -8,12 +8,12 @@
 ⚠️ **قبل النشر على الإنتاج، الخطوات اليدوية المطلوبة منك:**
 1. دوّر (Regenerate) كل المفاتيح: Supabase Service Role + Anon، Gemini/OpenRouter API Key،
    VAPID keys — كانت مسرّبة سابقًا بمستودع عام قديم.
-2. أنشئ حساب [Upstash](https://upstash.com) (مجاني) واحصل على `UPSTASH_REDIS_REST_URL`
-   و`UPSTASH_REDIS_REST_TOKEN`، وضعهم بمتغيرات البيئة على Vercel — بدونهم الـ rate
-   limiting معطّل تلقائيًا بأمان (fail-open) لكن بدون حماية فعلية بالإنتاج.
-3. شغّل `supabase/schema.sql` الجديد على مشروع Supabase (لاحظ أنه يحذف الجداول
-   القديمة أولاً بـ `DROP TABLE` — **خذ نسخة احتياطية من بياناتك الحالية أولاً**
-   إذا كان عندك بيانات حقيقية على قاعدة بيانات موجودة).
+2. Upstash اختياري: عند ضبط `UPSTASH_REDIS_REST_URL` و`UPSTASH_REDIS_REST_TOKEN`
+   يستخدم التطبيق تحديدًا موزعًا للطلبات. عند غيابهما يستخدم التطبيق RPC ذريًا في Supabase
+   عبر migration 013، ويفشل مغلقًا في الإنتاج إذا تعذّر نظام الحماية البديل.
+3. `supabase/schema.sql` مخصص لقاعدة جديدة فارغة فقط؛ فهو يعيد إنشاء الجداول.
+   لقواعد البيانات القائمة طبّق migrations المراجعة بالترتيب، ولا تشغّل `schema.sql`
+   على قاعدة إنتاج أو قاعدة تحتوي بيانات.
 4. (اختياري) أنشئ مشروع [Sentry](https://sentry.io) وضع `SENTRY_DSN` لتفعيل مراقبة الأخطاء.
 
 ---
