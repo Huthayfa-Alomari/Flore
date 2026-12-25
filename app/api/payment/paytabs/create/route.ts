@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
             cart_currency: 'JOD',
             cart_amount: order.total,
             callback: `${appOrigin}/api/payment/paytabs/callback`,
-            return: `${appOrigin}/tracking/${trackingToken}`,
+            return: `${appOrigin}/api/payment/paytabs/return`,
             customer_details: {
                 name: order.customer_name || 'Floré Customer',
                 email: `${order.customer_phone}@floreguest.jo`,
