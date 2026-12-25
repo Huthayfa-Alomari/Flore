@@ -83,15 +83,14 @@ export default function CheckoutPage() {
 
   if (items.length === 0) return null
 
-  const uploadGiftMedia = async (orderId: string) => {
+  const uploadGiftMedia = async (trackingToken: string) => {
     if (!giftMedia) return
 
     const formData = new FormData()
     formData.append('media', giftMedia.blob, giftMedia.type === 'video' ? 'gift.webm' : 'gift-audio.webm')
-    formData.append('customerPhone', form.phone)
-
+    
     try {
-      const res = await fetch(`/api/orders/${orderId}/gift-media`, {
+      const res = await fetch(`/api/orders/${trackingToken}/gift-media`, {
         method: 'POST',
         body: formData,
       })
@@ -141,11 +140,11 @@ export default function CheckoutPage() {
         throw new Error(message)
       }
 
-      const { orderId, total: serverTotal, recipientAddressToken } = await response.json()
+      const { orderId, trackingToken, total: serverTotal, recipientAddressToken } = await response.json()
       const orderTotal = serverTotal || getTotal()
 
       // ارفع رسالة الإهداء (صوت/فيديو) فور نجاح إنشاء الطلب، قبل أي خطوة دفع
-      await uploadGiftMedia(orderId)
+      await uploadGiftMedia(trackingToken)
 
       if (form.askRecipientAddress) {
         const link = `${window.location.origin}/recipient-address/${recipientAddressToken}`
@@ -153,14 +152,14 @@ export default function CheckoutPage() {
         const waNumber = form.recipientPhone.replace(/^0/, '962')
         window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`, '_blank')
         clearCart()
-        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${orderId}`)
+        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${trackingToken}`)
       } else if (form.payment === 'whatsapp') {
         const message = generateWhatsAppMessage(items, orderTotal)
         const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '962790000000'
         const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`
         window.open(whatsappUrl, '_blank')
         clearCart()
-        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${orderId}`)
+        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${trackingToken}`)
 
       } else if (form.payment === 'cliq') {
         const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '962790000000'
@@ -170,17 +169,17 @@ export default function CheckoutPage() {
         alert(`تم تسجيل طلبك بنجاح 🌸\n\nيرجى تحويل المبلغ عبر CliQ إلى:\nAlias: HUTHYFAO\n\nبعدها سيتم فتح واتساب لإرسال لقطة شاشة التحويل لتأكيد طلبك.`)
         window.open(cliqWhatsappUrl, '_blank')
         clearCart()
-        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${orderId}`)
+        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${trackingToken}`)
 
       } else if (form.payment === 'cash') {
         alert('تم تسجيل طلبك بنجاح 🌸. سيتم الدفع نقداً عند استلام الباقة الفاخرة.')
         clearCart()
-        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${orderId}`)
+        router.push(userId ? `/profile?order=${orderId}` : `/tracking/${trackingToken}`)
       } else if (form.payment === 'card') {
         const ptRes = await fetch('/api/payment/paytabs/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orderId }),
+          body: JSON.stringify({ orderId, trackingToken }),
         })
         const ptData = await ptRes.json()
 
@@ -193,7 +192,7 @@ export default function CheckoutPage() {
         if (ptData.redirectUrl) {
           window.location.href = ptData.redirectUrl // توجيه فوري لصفحة PayTabs الآمنة
         } else {
-          router.push(userId ? `/profile?order=${orderId}` : `/tracking/${orderId}`)
+          router.push(userId ? `/profile?order=${orderId}` : `/tracking/${trackingToken}`)
         }
       }
 
