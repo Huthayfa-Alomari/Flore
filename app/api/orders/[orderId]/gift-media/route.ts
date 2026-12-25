@@ -53,6 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: { orderId
         return NextResponse.json({ error: 'Gift media has already been uploaded for this order' }, { status: 409 })
     }
 
+    const appOrigin = new URL(request.url).origin
     const filePath = `${order.id}/${crypto.randomUUID()}.webm`
     const { error: uploadError } = await serviceClient.storage
         .from('gift-media')
@@ -76,6 +77,6 @@ export async function POST(request: NextRequest, { params }: { params: { orderId
 
     return NextResponse.json({
         success: true,
-        giftUrl: `${process.env.NEXT_PUBLIC_APP_URL}/gift/${order.gift_token}`,
+        giftUrl: `${appOrigin}/gift/${order.gift_token}`,
     })
 }
