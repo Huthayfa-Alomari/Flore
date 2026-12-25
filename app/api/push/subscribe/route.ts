@@ -3,8 +3,21 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
+const ALLOWED_PUSH_HOSTS = ['fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com']
+
+function isTrustedPushEndpoint(value: string) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && ALLOWED_PUSH_HOSTS.some((host) =>
+      url.hostname === host || url.hostname.endsWith(`.${host}`)
+    )
+  } catch {
+    return false
+  }
+}
+
 const SubscriptionSchema = z.object({
-  endpoint: z.string().url().max(2048).refine((value) => value.startsWith('https://'), 'HTTPS endpoint required'),
+  endpoint: z.string().url().max(2048).refine(isTrustedPushEndpoint, 'Unsupported push service endpoint'),
   keys: z.object({
     p256dh: z.string().min(20).max(256),
     auth: z.string().min(10).max(256),
