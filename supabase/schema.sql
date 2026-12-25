@@ -151,6 +151,59 @@ CREATE TABLE ai_generation_logs (
 CREATE INDEX idx_ai_generation_logs_identifier
     ON ai_generation_logs (identifier, created_at DESC);
 
+-- Atomic rate limiting fallback when Upstash credentials are not configured.
+CREATE TABLE api_rate_limits (
+    identifier_hash TEXT NOT NULL,
+    tier TEXT NOT NULL CHECK (tier IN ('strict', 'admin', 'ai')),
+    window_start BIGINT NOT NULL,
+    request_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (identifier_hash, tier)
+);
+ALTER TABLE api_rate_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE api_rate_limits FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE api_rate_limits TO service_role;
+
+CREATE OR REPLACE FUNCTION public.consume_api_rate_limit(
+    p_identifier TEXT,
+    p_tier TEXT
+)
+RETURNS TABLE (allowed BOOLEAN, limit_count INTEGER, remaining INTEGER, reset_at BIGINT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+    v_limit INTEGER;
+    v_window_seconds INTEGER;
+    v_window_start BIGINT;
+    v_count INTEGER;
+BEGIN
+    CASE p_tier
+        WHEN 'strict' THEN v_limit := 10; v_window_seconds := 60;
+        WHEN 'admin' THEN v_limit := 30; v_window_seconds := 60;
+        WHEN 'ai' THEN v_limit := 20; v_window_seconds := 3600;
+        ELSE RAISE EXCEPTION 'Unsupported rate limit tier';
+    END CASE;
+    v_window_start := floor(extract(epoch FROM clock_timestamp()) / v_window_seconds)::bigint;
+    INSERT INTO public.api_rate_limits (identifier_hash, tier, window_start, request_count)
+    VALUES (md5(coalesce(p_identifier, 'unknown')), p_tier, v_window_start, 1)
+    ON CONFLICT (identifier_hash, tier) DO UPDATE
+      SET window_start = EXCLUDED.window_start,
+          request_count = CASE
+            WHEN public.api_rate_limits.window_start = EXCLUDED.window_start
+              THEN public.api_rate_limits.request_count + 1
+            ELSE 1
+          END,
+          updated_at = clock_timestamp()
+    RETURNING request_count INTO v_count;
+    RETURN QUERY SELECT v_count <= v_limit, v_limit,
+      GREATEST(v_limit - v_count, 0), (v_window_start + 1) * v_window_seconds;
+END;
+$;
+REVOKE ALL ON FUNCTION public.consume_api_rate_limit(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit(text, text) TO service_role;
+
 -- 7. جدول الطلبات الشامل والمحمي (Orders Table)
 CREATE TABLE orders (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
