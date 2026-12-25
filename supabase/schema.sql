@@ -533,8 +533,8 @@ CREATE POLICY "Products are deletable by admin only" ON products
 -- never expose every guest order through the public anon role.
 CREATE POLICY "Users and admins can view orders" ON orders
   FOR SELECT USING (
-    user_id = auth.uid()
-    OR public.is_flore_admin()
+    ((SELECT auth.uid()) IS NOT NULL AND user_id = (SELECT auth.uid()))
+    OR (SELECT public.is_flore_admin())
   );
 
 CREATE POLICY "Users can create orders" ON orders
