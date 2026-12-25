@@ -9,6 +9,11 @@
    ═══════════════════════════════════════════════════════════ */
 
 :root {
+    /* Local system font stacks: production builds must not depend on Google Fonts network access. */
+    --font-amiri: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", serif;
+    --font-noto: "Noto Sans Arabic", Tahoma, Arial, sans-serif;
+    --font-display: "Cormorant Garamond", "Times New Roman", serif;
+
     /* ── Brand ── */
     --flore-primary: #5E7261;          /* deep sage — buttons, links, active */
     --flore-primary-dark: #4B5D4D;      /* sage hover (darkens) */
