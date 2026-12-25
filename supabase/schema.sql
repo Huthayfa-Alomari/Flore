@@ -500,12 +500,12 @@ CREATE POLICY "Products are deletable by admin only" ON products
     EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
   );
 
--- Orders: مسجَّل يرى طلباته فقط، أدمن يرى الكل، وزائر (Guest) يرى طلبه عبر الـ id فقط
--- (الـ UUID غير قابل للتخمين عمليًا، وهذا هو أساس حماية رابط "تتبع الطلب" المُرسل للضيوف)
-CREATE POLICY "Users and guests can view their own orders" ON orders
+-- Orders: المستخدم يرى طلباته فقط، والأدمن يرى جميع الطلبات.
+-- Guest tracking and guest uploads use server-side service-role routes;
+-- never expose every guest order through the public anon role.
+CREATE POLICY "Users and admins can view orders" ON orders
   FOR SELECT USING (
     user_id = auth.uid()
-    OR user_id IS NULL
     OR EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
   );
 
