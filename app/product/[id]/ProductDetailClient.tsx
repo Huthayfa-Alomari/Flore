@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Heart, ScanEye, ArrowLeft, Check, Copy, MessageCircle } from 'lucide-react'
 import { useCart } from '@/lib/store/cart-store'
 import { useWishlist } from '@/lib/store/wishlist-store'
 import { notifyAddedToCart } from '@/lib/toast-cart'
+import { preloadARViewer } from '@/lib/preload-ar'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { Button } from '@/components/ui/Button'
 import { FlowerAddButton } from '@/components/ui/FlowerAddButton'
@@ -22,6 +23,7 @@ export default function ProductDetailClient({ product }: { product: Product }) {
   const [quantity, setQuantity] = useState(1)
   const [copied, setCopied] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const arButtonRef = useRef<HTMLButtonElement>(null)
   const { t, lang } = useLanguage()
 
   const addItem = useCart((state) => state.addItem)
@@ -183,8 +185,11 @@ export default function ProductDetailClient({ product }: { product: Product }) {
 
               {product.ar_enabled && (
                 <Button
+                  ref={arButtonRef}
                   variant="outline"
                   className="flex-1 gap-2"
+                  onMouseEnter={preloadARViewer}
+                  onFocus={preloadARViewer}
                   onClick={() => setShowAR(true)}
                 >
                   <ScanEye className="h-4 w-4" aria-hidden="true" />
@@ -221,13 +226,16 @@ export default function ProductDetailClient({ product }: { product: Product }) {
         </motion.div>
       </div>
 
-      {/* نافذة الواقع المعزز */}
+      {/* نافذة الواقع المعزز — يعود التركيز لزر التجربة عند الإغلاق */}
       <AnimatePresence>
         {showAR && (
           <ARFlowerViewer
             modelUrl={product.model_url}
             posterUrl={product.image}
-            onClose={() => setShowAR(false)}
+            onClose={() => {
+              setShowAR(false)
+              arButtonRef.current?.focus()
+            }}
           />
         )}
       </AnimatePresence>
