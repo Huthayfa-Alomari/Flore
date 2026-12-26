@@ -5,6 +5,7 @@ import { Navbar } from '@/components/Navbar'
 import { BottomNav } from '@/components/BottomNav'
 import { Footer } from '@/components/Footer'
 import { PushNotification } from '@/components/PushNotification'
+import { Toaster } from 'sonner'
 import Script from 'next/script'
 
 export const metadata: Metadata = {
@@ -97,6 +98,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <BottomNav />
           <Footer />
           <PushNotification />
+          <Toaster position="bottom-center" dir="rtl" closeButton />
         </ThemeProvider>
 
         <Script

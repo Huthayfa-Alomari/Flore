@@ -8,6 +8,7 @@ import { ShoppingBag, ScanEye, Heart } from 'lucide-react'
 import type { Product } from '@/types'
 import { useCart } from '@/lib/store/cart-store'
 import { useWishlist } from '@/lib/store/wishlist-store'
+import { notifyAddedToCart } from '@/lib/toast-cart'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { EASE_FLORE } from '@/components/ui/Reveal'
@@ -92,7 +93,10 @@ export function ProductCard({ product }: ProductCardProps) {
             <Button
               variant="primary"
               className="flex-1 gap-2"
-              onClick={() => addItem({ product, quantity: 1 })}
+              onClick={() => {
+                addItem({ product, quantity: 1 })
+                notifyAddedToCart(product.name)
+              }}
             >
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
               أضف للسلة
