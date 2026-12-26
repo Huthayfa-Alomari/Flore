@@ -99,8 +99,9 @@ export async function generateWithFlux2(
         headers: { accept: 'application/json', 'x-key': options.apiKey },
       })
       const result = await readJson(pollResponse)
-      if (result.status === 'Ready' && isHttpsUrl(result.result?.sample)) {
-        sampleUrl = result.result!.sample
+      const candidateSample = result.result?.sample
+      if (result.status === 'Ready' && isHttpsUrl(candidateSample)) {
+        sampleUrl = candidateSample
         break
       }
       if (result.status === 'Error' || result.status === 'Failed') {
