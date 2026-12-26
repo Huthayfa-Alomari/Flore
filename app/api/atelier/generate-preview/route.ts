@@ -319,6 +319,14 @@ export async function POST(request: NextRequest) {
   if (sizeKey && (sizeRes.error || !sizeRow)) {
     return NextResponse.json({ error: 'حجم الباقة المختار غير صالح.' }, { status: 400 })
   }
+  if (sizeRow) {
+    const selectedStemCount = flowers.reduce((sum, item) => sum + item.qty, 0)
+    if (selectedStemCount !== sizeRow.stem_count) {
+      return NextResponse.json({
+        error: `الحجم المختار يتطلب ${sizeRow.stem_count} ساقاً من الزهور.`,
+      }, { status: 400 })
+    }
+  }
 
   const flowerDesc = flowers.map((selected) => {
     const row = flowerRows.find((flower) => flower.id === selected.id)!
