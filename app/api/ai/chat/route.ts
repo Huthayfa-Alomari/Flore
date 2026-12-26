@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { chatWithAI } from '@/lib/ai/openrouter'
+import { executeCatalogTool } from '@/lib/ai/catalog-tools'
 import { checkRateLimit, isRateLimitConfigured } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -47,32 +48,16 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Ground recommendations in current, in-stock products instead of hard-coded prices.
-    const { data: products, error: catalogError } = await supabase
-      .from('products')
-      .select('name, name_en, category, price, currency, description, in_stock')
-      .eq('in_stock', true)
-      .order('created_at', { ascending: false })
-      .limit(60)
-
-    if (catalogError) {
-      console.error('[ai/chat] Could not load live catalog:', catalogError.message)
-    }
-
-    const catalogContext = (products || []).map((product) => ({
-      name: product.name,
-      nameEn: product.name_en,
-      category: product.category,
-      price: product.price,
-      currency: product.currency || 'JOD',
-      description: product.description,
-      inStock: product.in_stock,
-    }))
-
-    const reply = await chatWithAI(parsed.data.messages, JSON.stringify(catalogContext))
-    return NextResponse.json({ reply })
+    const reply = await chatWithAI(
+      parsed.data.messages,
+      (name, args) => executeCatalogTool(supabase, name, args)
+    )
+    return NextResponse.json(
+      { reply },
+      { headers: { 'Cache-Control': 'no-store' } }
+    )
   } catch (error) {
-    console.error('[ai/chat] Provider request failed:', error instanceof Error ? error.message : 'unknown error')
+    console.error('[ai/chat] Provider or catalog request failed:', error instanceof Error ? error.message : 'unknown error')
     return NextResponse.json({ error: 'AI service error' }, { status: 502 })
   }
 }
