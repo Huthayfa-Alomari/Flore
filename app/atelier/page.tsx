@@ -2091,6 +2091,10 @@ export default function AtelierPage() {
         )}
 
         <p className="text-center text-xs text-flore-text-secondary" dir="auto">
+          {t("atelier.ai.disclaimer")}
+        </p>
+
+        <p className="text-center text-xs text-flore-text-secondary" dir="auto">
           {quotaText}
         </p>
 
