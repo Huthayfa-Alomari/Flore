@@ -118,7 +118,8 @@ function getAllowedReferenceHosts() {
 
 async function generateWithOpenRouter(
   prompt: string,
-  references: AtelierReference[]
+  references: AtelierReference[],
+  timeoutMs: number
 ): Promise<Buffer | null> {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey || apiKey.includes('...')) return null
@@ -135,7 +136,7 @@ async function generateWithOpenRouter(
   }
 
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 45_000)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(OPENROUTER_URL, {
       method: 'POST',
@@ -172,7 +173,8 @@ async function generateWithOpenRouter(
 
 async function generateWithPollinations(
   prompt: string,
-  references: AtelierReference[]
+  references: AtelierReference[],
+  timeoutMs: number
 ): Promise<Buffer> {
   const seed = Math.floor(Math.random() * 1_000_000)
   const referenceUrls = references.slice(0, 3).map((reference) => reference.url)
@@ -192,7 +194,7 @@ async function generateWithPollinations(
     `${imageQuery}&width=1024&height=1024&seed=${seed}` +
     '&nologo=true&enhance=true&referer=flore-atelier'
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 40_000)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(url, {
       signal: controller.signal,
@@ -376,10 +378,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'وصلت للحد الأقصى من المعاينات اليوم، حاول غدًا 🌸', remaining: 0 }, { status: 429 })
   }
 
-  let imageBuffer = await generateWithOpenRouter(prompt, referenceImages)
+  // Keep both providers inside the route's 60-second execution budget,
+  // leaving time for image normalization and Supabase Storage upload.
+  const generationDeadline = Date.now() + 50_000
+  let imageBuffer = await generateWithOpenRouter(prompt, referenceImages, 34_000)
   if (!imageBuffer) {
+    const fallbackTimeout = Math.min(14_000, generationDeadline - Date.now())
+    if (fallbackTimeout < 1_500) {
+      return NextResponse.json({ error: 'انتهى وقت المعاينة. حاول مرة أخرى.' }, { status: 504 })
+    }
+
     try {
-      imageBuffer = await generateWithPollinations(prompt, referenceImages)
+      imageBuffer = await generateWithPollinations(prompt, referenceImages, fallbackTimeout)
     } catch (error) {
       console.error('[atelier] Fallback image generation failed:', error instanceof Error ? error.message : 'unknown')
       return NextResponse.json({ error: 'تعذر توليد الصورة الآن. حاول مرة أخرى لاحقًا.' }, { status: 502 })
