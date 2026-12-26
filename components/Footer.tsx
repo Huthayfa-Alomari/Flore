@@ -2,9 +2,11 @@
 
 import Link from 'next/link'
 import { Instagram, Phone, MapPin, Snowflake } from 'lucide-react'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
 
 export function Footer() {
   const currentYear = new Date().getFullYear()
+  const { t } = useLanguage()
 
   return (
     <footer className="flore-site-footer bg-flore-bg-alt border-t border-flore-border font-noto" dir="rtl">
@@ -21,27 +23,27 @@ export function Footer() {
               <span className="w-1 h-1 rounded-full bg-flore-gold-dark" />
             </div>
             <p className="text-flore-text-secondary text-sm leading-7 max-w-xs">
-              بوكيهات فاخرة بتصاميم حصرية، توصيل سريع وموثوق في عمّان، الزرقاء، وكافة أنحاء المملكة.
+              {t('footer.tagline')}
             </p>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-flore-subtle text-flore-text-secondary rounded-full text-[11px]">
               <Snowflake className="h-3 w-3 text-flore-primary" />
-              العملة المعتمدة: الدينار الأردني (JOD)
+              {t('footer.currency')}
             </div>
           </div>
 
           {/* روابط سريعة */}
           <div className="md:col-span-2">
-            <h3 className="flore-eyebrow flore-eyebrow-right !text-[10px] mb-5">استكشف</h3>
+            <h3 className="flore-eyebrow flore-eyebrow-right !text-[10px] mb-5">{t('footer.explore')}</h3>
             <div className="space-y-3 text-sm">
-              <Link href="/catalog" className="block text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">المجموعة الفاخرة</Link>
-              <Link href="/atelier" className="block text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">الأتيليه والتحضير</Link>
-              <Link href="/ar" className="block text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">تجربة الواقع المعزز AR</Link>
+              <Link href="/catalog" className="block text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">{t('footer.catalog')}</Link>
+              <Link href="/atelier" className="block text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">{t('footer.atelier')}</Link>
+              <Link href="/ar" className="block text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">{t('footer.ar')}</Link>
             </div>
           </div>
 
           {/* تواصل معنا */}
           <div className="md:col-span-3">
-            <h3 className="flore-eyebrow flore-eyebrow-right !text-[10px] mb-5">تواصل معنا</h3>
+            <h3 className="flore-eyebrow flore-eyebrow-right !text-[10px] mb-5">{t('footer.contact')}</h3>
             <div className="space-y-3 text-sm">
               <a href="tel:+962788570246" className="flex items-center gap-2.5 text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">
                 <Phone className="h-[15px] w-[15px] shrink-0 text-flore-sage" />
@@ -56,14 +58,14 @@ export function Footer() {
 
           {/* الموقع */}
           <div className="md:col-span-3">
-            <h3 className="flore-eyebrow flore-eyebrow-right !text-[10px] mb-5">الموقع والتغطية</h3>
+            <h3 className="flore-eyebrow flore-eyebrow-right !text-[10px] mb-5">{t('footer.location')}</h3>
             <div className="space-y-3 text-sm">
               <div className="flex items-center gap-2.5 text-flore-text-secondary">
                 <MapPin className="h-[15px] w-[15px] shrink-0 text-flore-sage" />
-                <span>الأردن — عمّان والزرقاء</span>
+                <span>{t('footer.locationText')}</span>
               </div>
               <p className="text-flore-text-secondary text-xs leading-6">
-                نوفر خدمة التوصيل الخاص بسيارات مبردة لضمان سلامة وانتعاش الزهور.
+                {t('footer.coolCars')}
               </p>
             </div>
           </div>
@@ -74,10 +76,10 @@ export function Footer() {
       <div className="border-t border-flore-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="text-flore-text-secondary text-xs">
-            © {currentYear} Floré — جميع الحقوق محفوظة
+            {t('footer.rights', { year: currentYear })}
           </p>
           <p className="text-flore-text-secondary text-[11px]">
-            صُمم بعناية في الأردن
+            {t('footer.madeIn')}
             <span className="inline-block w-1 h-1 rounded-full bg-flore-gold-dark mx-2 align-middle" />
             <span className="font-display italic">Luxury in every detail</span>
           </p>

@@ -3,12 +3,15 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapPin, ChevronDown, Check } from 'lucide-react'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
 
-const CITIES = [
-    { value: 'amman', label: 'عمّان' },
-    { value: 'zarqa', label: 'الزرقاء' },
-    { value: 'irbid', label: 'إربد' },
-    { value: 'other', label: 'أخرى' },
+type CityKey = 'city.amman' | 'city.zarqa' | 'city.irbid' | 'city.other'
+
+const CITIES: { value: string; labelKey: CityKey }[] = [
+    { value: 'amman', labelKey: 'city.amman' },
+    { value: 'zarqa', labelKey: 'city.zarqa' },
+    { value: 'irbid', labelKey: 'city.irbid' },
+    { value: 'other', labelKey: 'city.other' },
 ]
 
 const TRIGGER_ID = 'flore-city-trigger'
@@ -18,6 +21,7 @@ export function DeliveryCitySelector() {
     const [city, setCity] = useState('amman')
     const [open, setOpen] = useState(false)
     const [mounted, setMounted] = useState(false)
+    const { t } = useLanguage()
     const containerRef = useRef<HTMLDivElement>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
@@ -76,7 +80,9 @@ export function DeliveryCitySelector() {
         )
     }
 
-    const currentLabel = CITIES.find((c) => c.value === city)?.label || 'عمّان'
+    const currentLabel = CITIES.find((c) => c.value === city)?.labelKey
+        ? t(CITIES.find((c) => c.value === city)!.labelKey)
+        : t('city.amman')
 
     return (
         <div className="relative" ref={containerRef}>
@@ -90,7 +96,7 @@ export function DeliveryCitySelector() {
                 className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-flore-border/70 bg-flore-card/60 px-4 py-2 text-xs text-flore-text-secondary transition-all duration-200 ease-flore hover:border-flore-primary/40 hover:text-flore-primary active:scale-[0.97] md:text-sm"
             >
                 <MapPin className="h-3.5 w-3.5 text-flore-primary" />
-                <span className="hidden sm:inline">التوصيل إلى</span>
+                <span className="hidden sm:inline">{t('city.deliverTo')}</span>
                 <span className="font-medium text-flore-text-primary">{currentLabel}</span>
                 <ChevronDown
                     className={`h-3 w-3 text-flore-text-secondary transition-transform duration-200 ease-flore ${open ? 'rotate-180' : ''}`}
@@ -122,7 +128,7 @@ export function DeliveryCitySelector() {
                                         : 'text-flore-text-secondary hover:bg-flore-subtle/60 hover:text-flore-text-primary'
                                     }`}
                             >
-                                {c.label}
+                                {t(c.labelKey)}
                                 {city === c.value && (
                                     <Check className="h-3.5 w-3.5 text-flore-gold-dark" />
                                 )}
