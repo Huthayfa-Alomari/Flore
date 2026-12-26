@@ -10,15 +10,32 @@ import {
 import Image from "next/image"
 import { createClient } from "@/lib/supabase/client"
 import { useCart } from "@/lib/store/cart-store"
-import { formatPrice } from "@/lib/utils"
+import { formatPrice, cn } from "@/lib/utils"
+import { useLanguage } from "@/lib/i18n/LanguageProvider"
+import type { TranslationKey } from "@/lib/i18n/dictionaries"
+import { notifyAddedToCart } from "@/lib/toast-cart"
+import { Button } from "@/components/ui/Button"
+import { Reveal } from "@/components/ui/Reveal"
 import type { Product } from "@/types"
+import { toast } from "sonner"
 import {
   AlertCircle,
-  RefreshCw,
-  ShoppingBasket,
-  Wine,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   Flower2,
   Gift,
+  Heart,
+  Leaf,
+  Minus,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  ShoppingBag,
+  ShoppingBasket,
+  Sparkles,
+  Sun,
+  Wine,
   type LucideIcon,
 } from "lucide-react"
 
@@ -64,7 +81,7 @@ type BouquetSize = {
   price_multiplier: number
 }
 
-type Step =
+type StepKey =
   | "flowers"
   | "greenery"
   | "container"
@@ -75,6 +92,13 @@ type Step =
 // Constants
 // ─────────────────────────────────────────────────────────────
 
+// The API contract (app/api/atelier/generate-preview) accepts at most
+// 10 flower types and 10 greenery types, 20 stems of each. The same
+// bounds are mirrored in the client so the request can never be rejected.
+const MAX_FLOWER_TYPES = 10
+const MAX_GREENERY_TYPES = 10
+const MAX_PER_TYPE = 20
+
 const CONTAINER_ICONS: Record<Container["container_type"], LucideIcon> = {
   basket: ShoppingBasket,
   glass_vase: Wine,
@@ -82,91 +106,198 @@ const CONTAINER_ICONS: Record<Container["container_type"], LucideIcon> = {
   luxury_box: Gift,
 }
 
-const CONTAINER_LABELS: Record<Container["container_type"], string> = {
-  basket: "سلة",
-  glass_vase: "مزهرية زجاجية",
-  wrap: "تغليف باقة",
-  luxury_box: "صندوق فاخر",
+const CONTAINER_LABEL_KEYS: Record<
+  Container["container_type"],
+  TranslationKey
+> = {
+  basket: "atelier.container.basket",
+  glass_vase: "atelier.container.glassVase",
+  wrap: "atelier.container.wrap",
+  luxury_box: "atelier.container.luxuryBox",
 }
 
-const PRESETS = [
+const SIZE_LABEL_KEYS: Record<string, TranslationKey> = {
+  petite: "atelier.size.petite",
+  classic: "atelier.size.classic",
+  grand: "atelier.size.grand",
+  luxury: "atelier.size.luxury",
+}
+
+const SIZE_DESC_KEYS: Record<string, TranslationKey> = {
+  petite: "atelier.size.petiteDesc",
+  classic: "atelier.size.classicDesc",
+  grand: "atelier.size.grandDesc",
+  luxury: "atelier.size.luxuryDesc",
+}
+
+const PRESETS: {
+  id: string
+  icon: LucideIcon
+  labelKey: TranslationKey
+  descKey: TranslationKey
+}[] = [
   {
     id: "romantic",
-    label: "رومانسية",
-    icon: "💕",
-    desc: "ألوان حمراء ووردية",
+    icon: Heart,
+    labelKey: "atelier.preset.romantic",
+    descKey: "atelier.preset.romanticDesc",
   },
   {
     id: "elegant",
-    label: "فاخرة",
-    icon: "✨",
-    desc: "أوركيد وألوان راقية",
+    icon: Sparkles,
+    labelKey: "atelier.preset.elegant",
+    descKey: "atelier.preset.elegantDesc",
   },
   {
     id: "fresh",
-    label: "منعشة",
-    icon: "🌿",
-    desc: "زهور بيضاء وهادئة",
+    icon: Leaf,
+    labelKey: "atelier.preset.fresh",
+    descKey: "atelier.preset.freshDesc",
   },
   {
     id: "sunshine",
-    label: "مشرقة",
-    icon: "☀️",
-    desc: "ألوان صفراء ومشرقة",
+    icon: Sun,
+    labelKey: "atelier.preset.sunshine",
+    descKey: "atelier.preset.sunshineDesc",
   },
 ]
 
-const COLOR_FILTERS = [
+const COLOR_FILTERS: {
+  value: string
+  labelKey: TranslationKey
+  color: string
+}[] = [
   {
-    label: "الكل",
     value: "all",
+    labelKey: "atelier.filter.all",
     color: "linear-gradient(135deg,#ccc,#999)",
   },
   {
-    label: "أحمر",
     value: "#e11d48",
+    labelKey: "atelier.filter.red",
     color: "#e11d48",
   },
   {
-    label: "وردي",
     value: "#ff6b9d",
+    labelKey: "atelier.filter.pink",
     color: "#ff6b9d",
   },
   {
-    label: "أبيض",
     value: "#f8fafc",
+    labelKey: "atelier.filter.white",
     color: "#f8fafc",
   },
   {
-    label: "أصفر",
     value: "#fbbf24",
+    labelKey: "atelier.filter.yellow",
     color: "#fbbf24",
   },
   {
-    label: "بنفسجي",
     value: "#a855f7",
+    labelKey: "atelier.filter.purple",
     color: "#a855f7",
   },
 ]
 
+const QUICK_MESSAGE_KEYS: TranslationKey[] = [
+  "atelier.message.quick1",
+  "atelier.message.quick2",
+  "atelier.message.quick3",
+  "atelier.message.quick4",
+]
+
+const STEPS: {
+  key: StepKey
+  tabKey: TranslationKey
+  titleKey: TranslationKey
+  helpKey: TranslationKey
+  icon: LucideIcon
+}[] = [
+  {
+    key: "flowers",
+    tabKey: "atelier.tab.flowers",
+    titleKey: "atelier.step.flowers",
+    helpKey: "atelier.step.flowersHelp",
+    icon: Flower2,
+  },
+  {
+    key: "greenery",
+    tabKey: "atelier.tab.greenery",
+    titleKey: "atelier.step.greenery",
+    helpKey: "atelier.step.greeneryHelp",
+    icon: Leaf,
+  },
+  {
+    key: "container",
+    tabKey: "atelier.tab.container",
+    titleKey: "atelier.step.container",
+    helpKey: "atelier.step.containerHelp",
+    icon: Gift,
+  },
+  {
+    key: "size",
+    tabKey: "atelier.tab.size",
+    titleKey: "atelier.step.size",
+    helpKey: "atelier.step.sizeHelp",
+    icon: ShoppingBag,
+  },
+  {
+    key: "message",
+    tabKey: "atelier.tab.message",
+    titleKey: "atelier.step.message",
+    helpKey: "atelier.step.messageHelp",
+    icon: Heart,
+  },
+]
+
 // ─────────────────────────────────────────────────────────────
-// Deterministic Preview Positions
+// Deterministic dome slots for the illustrative composition.
+// Rings fill from the center outwards; capacity 24 flower stems.
 // ─────────────────────────────────────────────────────────────
 
-const PREVIEW_POSITIONS = [
-  { x: 50, y: 2, rotation: -5, scale: 1.0 },
-  { x: 34, y: 10, rotation: 10, scale: 0.96 },
-  { x: 66, y: 10, rotation: -12, scale: 0.98 },
-  { x: 23, y: 24, rotation: 16, scale: 0.9 },
-  { x: 77, y: 24, rotation: -18, scale: 0.92 },
-  { x: 39, y: 29, rotation: 5, scale: 1.0 },
-  { x: 61, y: 29, rotation: -6, scale: 1.0 },
-  { x: 50, y: 39, rotation: 0, scale: 0.96 },
-  { x: 30, y: 42, rotation: 12, scale: 0.88 },
-  { x: 70, y: 42, rotation: -12, scale: 0.9 },
-  { x: 44, y: 49, rotation: 4, scale: 0.92 },
-  { x: 56, y: 49, rotation: -4, scale: 0.92 },
-]
+const DOME_SLOTS = (() => {
+  const rings = [
+    { cx: 50, cy: 30, rx: 0, ry: 0, count: 1, size: 56 },
+    { cx: 50, cy: 36, rx: 21, ry: 13, count: 5, size: 46 },
+    { cx: 50, cy: 42, rx: 33, ry: 24, count: 8, size: 38 },
+    { cx: 50, cy: 46, rx: 43, ry: 32, count: 10, size: 31 },
+  ]
+
+  const slots: {
+    x: number
+    y: number
+    angle: number
+    size: number
+  }[] = []
+
+  rings.forEach(ring => {
+    for (let i = 0; i < ring.count; i++) {
+      const angle = (2 * Math.PI * i) / ring.count - Math.PI / 2
+
+      slots.push({
+        x: ring.cx + ring.rx * Math.cos(angle),
+        y: ring.cy + ring.ry * Math.sin(angle),
+        angle,
+        size: ring.size,
+      })
+    }
+  })
+
+  return slots
+})()
+
+type CompositionNode = {
+  key: string
+  kind: "flower" | "greenery"
+  image: string | null
+  color: string
+  width: number
+  height: number
+  x: number
+  y: number
+  rotation: number
+  z: number
+}
 
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -247,58 +378,225 @@ function flowerMatchesColor(
   )
 }
 
-function triggerConfetti() {
-  if (typeof window === "undefined") return
+/**
+ * Expands a { id → qty } selection into a stem list, interleaving
+ * the types round-robin so mixed bouquets read as a mixed dome
+ * instead of color blocks.
+ */
+function roundRobinStems<T extends { id: string }>(
+  selection: Record<string, number>,
+  rows: T[]
+) {
+  const byType = Object.entries(selection)
+    .map(([id, qty]) => ({
+      row: rows.find(item => item.id === id),
+      qty,
+    }))
+    .filter(
+      (entry): entry is { row: T; qty: number } =>
+        Boolean(entry.row)
+    )
 
-  const colors = [
-    "#0D5C63",
-    "#67B26F",
-    "#C9A962",
-    "#ff6b9d",
-  ]
+  const stems: { key: string; row: T; index: number }[] = []
 
-  for (let i = 0; i < 40; i++) {
-    const el = document.createElement("div")
+  const maxLen = byType.reduce(
+    (max, entry) => Math.max(max, entry.qty),
+    0
+  )
 
-    el.style.position = "fixed"
-    el.style.left = "50%"
-    el.style.top = "50%"
-    el.style.width = "8px"
-    el.style.height = "8px"
-    el.style.backgroundColor =
-      colors[Math.floor(Math.random() * colors.length)]
-    el.style.borderRadius =
-      Math.random() > 0.5 ? "50%" : "2px"
-    el.style.pointerEvents = "none"
-    el.style.zIndex = "9999"
-
-    document.body.appendChild(el)
-
-    const angle = Math.random() * Math.PI * 2
-    const velocity = 100 + Math.random() * 200
-
-    const tx = Math.cos(angle) * velocity
-    const ty = Math.sin(angle) * velocity - 100
-
-    const rot = Math.random() * 720 - 360
-
-    el.animate(
-      [
-        {
-          transform: "translate(0,0) rotate(0deg)",
-          opacity: 1,
-        },
-        {
-          transform: `translate(${tx}px, ${ty}px) rotate(${rot}deg)`,
-          opacity: 0,
-        },
-      ],
-      {
-        duration: 800 + Math.random() * 600,
-        easing: "cubic-bezier(0.25, 1, 0.5, 1)",
+  for (let i = 0; i < maxLen; i++) {
+    byType.forEach(entry => {
+      if (i < entry.qty) {
+        stems.push({
+          key: `${entry.row.id}-${i}`,
+          row: entry.row,
+          index: i,
+        })
       }
-    ).onfinish = () => el.remove()
+    })
   }
+
+  return stems
+}
+
+/**
+ * The illustrative bouquet composition: flowers fill the dome
+ * rings from the center outwards, greenery sprigs sit behind the
+ * dome around its perimeter. Fully deterministic, updates live.
+ */
+function buildComposition(
+  selectedFlowers: Record<string, number>,
+  flowers: Flower[],
+  selectedGreenery: Record<string, number>,
+  greeneries: Greenery[]
+) {
+  const flowerStems = roundRobinStems(selectedFlowers, flowers)
+  const renderedFlowers = flowerStems.slice(0, DOME_SLOTS.length)
+  const overflow = flowerStems.length - renderedFlowers.length
+
+  // Sparse bouquets drop toward the container rim: measure the lowest
+  // slot actually used and slide the cluster down so small bouquets
+  // sit in the lower half; full domes keep their natural height.
+  const usedMaxY = DOME_SLOTS.slice(
+    0,
+    renderedFlowers.length
+  ).reduce((max, slot) => Math.max(max, slot.y), 0)
+
+  const domeShift = Math.max(
+    0,
+    Math.min(30, (76 - usedMaxY) * 0.85)
+  )
+
+  const flowerNodes: CompositionNode[] = renderedFlowers.map(
+    (stem, i) => {
+      const slot = DOME_SLOTS[i]
+      const flower = stem.row as Flower
+
+      return {
+        key: stem.key,
+        kind: "flower",
+        image: flower.image,
+        color: flower.color || "#ff6b9d",
+        width: slot.size,
+        height: slot.size,
+        x: slot.x,
+        y: Math.min(slot.y + domeShift, 72),
+        rotation: ((slot.angle * 180) / Math.PI) * 0.15,
+        z: 40 + i,
+      }
+    }
+  )
+
+  const greeneryStems = roundRobinStems(
+    selectedGreenery,
+    greeneries
+  ).slice(0, 14)
+
+  const greeneryNodes: CompositionNode[] = greeneryStems.map(
+    (stem, j) => {
+      const angle =
+        (2 * Math.PI * j) / Math.max(greeneryStems.length, 1) -
+        Math.PI / 2
+
+      return {
+        key: stem.key,
+        kind: "greenery",
+        image: (stem.row as Greenery).image,
+        color: "",
+        width: 13,
+        height: 38,
+        x: 50 + 46 * Math.cos(angle),
+        y: Math.min(38 + domeShift + 33 * Math.sin(angle), 90),
+        rotation: (angle * 180) / Math.PI,
+        z: 30 + j,
+      }
+    }
+  )
+
+  return {
+    nodes: [...greeneryNodes, ...flowerNodes],
+    overflow,
+  }
+}
+
+/** A calm neutral silhouette per container type (used when the DB row has no image). */
+function ContainerSilhouette({
+  type,
+}: {
+  type: Container["container_type"]
+}) {
+  switch (type) {
+    case "wrap":
+      return (
+        <div className="relative h-[86%] w-[56%]">
+          <div
+            className="absolute inset-0 rounded-b-2xl bg-gradient-to-b from-flore-blush to-flore-blush-deep [clip-path:polygon(50%_0%,100%_24%,78%_100%,22%_100%,0%_24%)]"
+            aria-hidden="true"
+          />
+          <div
+            className="absolute left-1/2 top-0 h-4 w-16 -translate-x-1/2 rounded-full border border-flore-gold-dark/40 bg-flore-gold"
+            aria-hidden="true"
+          />
+        </div>
+      )
+
+    case "glass_vase":
+      return (
+        <div
+          className="h-[78%] w-[42%] rounded-t-lg rounded-b-[46%] border-2 border-flore-primary/45 bg-gradient-to-b from-flore-subtle to-flore-primary/15"
+          aria-hidden="true"
+        />
+      )
+
+    case "basket":
+      return (
+        <div
+          className="h-[72%] w-[54%] rounded-t-md rounded-b-[38%] border border-flore-gold-dark/40 bg-gradient-to-b from-flore-gold to-flore-gold-dark"
+          aria-hidden="true"
+        />
+      )
+
+    case "luxury_box":
+      return (
+        <div className="relative h-[64%] w-[52%]">
+          <div
+            className="absolute inset-0 rounded-xl border-2 border-flore-gold-dark/50 bg-gradient-to-b from-flore-gold to-flore-gold-dark"
+            aria-hidden="true"
+          />
+          <div
+            className="absolute inset-x-0 top-[22%] h-px bg-flore-text-primary/15"
+            aria-hidden="true"
+          />
+        </div>
+      )
+  }
+}
+
+/** Local step header — the numbered pattern of the guided flow. */
+function SectionHeader({
+  id,
+  index,
+  icon: Icon,
+  title,
+  help,
+  meta,
+}: {
+  id?: string
+  index: number
+  icon: LucideIcon
+  title: string
+  help: string
+  meta?: string
+}) {
+  return (
+    <div className="mb-5">
+      <div className="flex items-center gap-3.5">
+        <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-flore-border/70 bg-flore-subtle text-flore-primary">
+          <Icon className="h-5 w-5" aria-hidden="true" />
+          <span
+            className="absolute -top-1.5 -start-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-flore-gold text-[10px] font-bold text-flore-text-primary"
+            aria-hidden="true"
+          >
+            {index}
+          </span>
+        </span>
+        <h2 id={id} className="font-amiri text-2xl font-bold" dir="auto">
+          {title}
+        </h2>
+        {meta && (
+          <span
+            className="ms-auto rounded-full bg-flore-subtle px-3 py-1.5 text-xs font-bold text-flore-primary"
+            dir="auto"
+          >
+            {meta}
+          </span>
+        )}
+      </div>
+      <p className="mt-2 text-sm text-flore-text-secondary" dir="auto">
+        {help}
+      </p>
+    </div>
+  )
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -306,6 +604,7 @@ function triggerConfetti() {
 // ─────────────────────────────────────────────────────────────
 
 export default function AtelierPage() {
+  const { t, lang, dir } = useLanguage()
   const { addItem } = useCart()
 
   const supabaseRef = useRef(createClient())
@@ -324,7 +623,7 @@ export default function AtelierPage() {
   const [error, setError] = useState<string | null>(null)
 
   // ───────────────────────────────────────────────────────────
-  // Selection
+  // Selection — persists while the customer moves between steps
   // ───────────────────────────────────────────────────────────
 
   const [selectedFlowers, setSelectedFlowers] =
@@ -336,44 +635,53 @@ export default function AtelierPage() {
   const [selectedContainer, setSelectedContainer] =
     useState<string | null>(null)
 
-  const [selectedSize, setSelectedSize] =
-    useState<string>("")
+  const [selectedSize, setSelectedSize] = useState<string>("")
 
   const [giftMessage, setGiftMessage] = useState("")
+
+  // ───────────────────────────────────────────────────────────
+  // Wizard
+  // ───────────────────────────────────────────────────────────
+
+  const [activeStep, setActiveStep] = useState<StepKey>("flowers")
+  const [maxUnlocked, setMaxUnlocked] = useState(0)
+
+  const contentRef = useRef<HTMLDivElement | null>(null)
 
   // ───────────────────────────────────────────────────────────
   // UI
   // ───────────────────────────────────────────────────────────
 
-  const [activeStep, setActiveStep] =
-    useState<Step>("flowers")
-
-  const [colorFilter, setColorFilter] =
-    useState("all")
-
-  const [previewHovered, setPreviewHovered] =
-    useState(false)
-
-  const [showPresets, setShowPresets] =
-    useState(true)
-
+  const [colorFilter, setColorFilter] = useState("all")
+  const [showPresets, setShowPresets] = useState(true)
   const [added, setAdded] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const addedTimerRef = useRef<number | null>(null)
+  const resetTimerRef = useRef<number | null>(null)
 
   // ───────────────────────────────────────────────────────────
   // AI Preview
   // ───────────────────────────────────────────────────────────
 
-  const [aiImageUrl, setAiImageUrl] =
-    useState<string | null>(null)
+  const [aiImageUrl, setAiImageUrl] = useState<string | null>(null)
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false)
+  const [aiRemaining, setAiRemaining] = useState<number | null>(null)
+  const [aiFailed, setAiFailed] = useState(false)
 
-  const [isGeneratingAi, setIsGeneratingAi] =
-    useState(false)
-
-  const [aiRemaining, setAiRemaining] =
-    useState<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current)
+      }
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current)
+      }
+    }
+  }, [])
 
   // ───────────────────────────────────────────────────────────
-  // Load Data
+  // Load Data — the queries and the error semantics are unchanged:
+  // flowers + containers are required, greenery + sizes are optional.
   // ───────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -383,9 +691,6 @@ export default function AtelierPage() {
       try {
         setError(null)
 
-        // ── تحميل مرن: الزهور والحاويات أساسيان — فشلهما يوقف الصفحة.
-        // الأخضريات والأحجام اختيارية: إن غاب جدولهما تُتخطى الخطوة
-        // ببيانات فارغة بدل موت الصفحة بالكامل (خطأ سابق حقيقي).
         const [flowersRes, containersRes, greeneryRes, sizesRes] = await Promise.all([
           supabase
             .from("flower_types")
@@ -413,13 +718,11 @@ export default function AtelierPage() {
 
         if (!isMounted) return
 
-        // الأساسي: أي خطأ هنا يظهر رسالة ودّية
         if (flowersRes.error || containersRes.error) {
           console.error("[atelier] load error:", flowersRes.error || containersRes.error)
           throw new Error("load-failed")
         }
 
-        // الاختياري: نتجاوز الأخطاء بصمت مع تحذير للمطور فقط
         if (greeneryRes.error) {
           console.warn("[atelier] greenery_options unavailable:", greeneryRes.error.message)
         }
@@ -452,7 +755,8 @@ export default function AtelierPage() {
   }, [supabase])
 
   // ───────────────────────────────────────────────────────────
-  // Default Size
+  // Default Size — prefer the 20-stem classic, fall back to the
+  // smallest available size (the server applies the same rules).
   // ───────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -463,18 +767,52 @@ export default function AtelierPage() {
     )
 
     if (!currentExists) {
-      const regular = bouquetSizes.find(
-        size => size.key === "regular"
+      const classic = bouquetSizes.find(
+        size => size.key === "classic"
       )
 
       setSelectedSize(
-        regular?.key || bouquetSizes[0].key
+        classic?.key || bouquetSizes[0].key
       )
     }
   }, [bouquetSizes, selectedSize])
 
   // ───────────────────────────────────────────────────────────
-  // Filtered Flowers
+  // Bilingual names
+  // ───────────────────────────────────────────────────────────
+
+  const nameOf = useCallback(
+    (row: { name: string; name_ar: string | null }) =>
+      lang === "en" ? row.name : (row.name_ar || row.name),
+    [lang]
+  )
+
+  const containerLabelOf = useCallback(
+    (container: Container) =>
+      lang === "en"
+        ? container.name || t(CONTAINER_LABEL_KEYS[container.container_type])
+        : container.name_ar || t(CONTAINER_LABEL_KEYS[container.container_type]),
+    [lang, t]
+  )
+
+  const sizeLabelOf = useCallback(
+    (size: BouquetSize) =>
+      SIZE_LABEL_KEYS[size.key]
+        ? t(SIZE_LABEL_KEYS[size.key])
+        : size.label_ar,
+    [t]
+  )
+
+  const sizeDescOf = useCallback(
+    (size: BouquetSize) =>
+      SIZE_DESC_KEYS[size.key]
+        ? t(SIZE_DESC_KEYS[size.key])
+        : (size.desc_ar || ""),
+    [t]
+  )
+
+  // ───────────────────────────────────────────────────────────
+  // Derived values
   // ───────────────────────────────────────────────────────────
 
   const filteredFlowers = useMemo(() => {
@@ -486,10 +824,6 @@ export default function AtelierPage() {
       flowerMatchesColor(flower, colorFilter)
     )
   }, [flowers, colorFilter])
-
-  // ───────────────────────────────────────────────────────────
-  // Price Calculations
-  // ───────────────────────────────────────────────────────────
 
   const flowersTotalPrice = useMemo(() => {
     return Object.entries(selectedFlowers).reduce(
@@ -543,28 +877,34 @@ export default function AtelierPage() {
   const sizeMultiplier =
     selectedSizeObj?.price_multiplier || 1
 
-  // الحجم يطبق على الزهور فقط
+  const containerPrice = selectedContainerObj?.price || 0
+
+  // ── Authoritative pricing rule (mirrors app/api/orders/create):
+  //    total = (flowers + greenery + container) × size multiplier.
+  //    The client only *estimates*; the server recomputes at checkout.
   const totalPrice = useMemo(() => {
-    const flowersPrice =
-      flowersTotalPrice * sizeMultiplier
-
-    const greeneryPrice =
-      greeneryTotalPrice
-
-    const containerPrice =
-      selectedContainerObj?.price || 0
-
-    return (
-      flowersPrice +
-      greeneryPrice +
+    const bouquetSubtotal =
+      flowersTotalPrice +
+      greeneryTotalPrice +
       containerPrice
-    )
+
+    return bouquetSubtotal * sizeMultiplier
   }, [
     flowersTotalPrice,
     greeneryTotalPrice,
-    selectedContainerObj,
+    containerPrice,
     sizeMultiplier,
   ])
+
+  const flowerTypesCount = useMemo(
+    () => Object.keys(selectedFlowers).length,
+    [selectedFlowers]
+  )
+
+  const greeneryTypesCount = useMemo(
+    () => Object.keys(selectedGreenery).length,
+    [selectedGreenery]
+  )
 
   const totalFlowers = useMemo(
     () =>
@@ -575,18 +915,81 @@ export default function AtelierPage() {
     [selectedFlowers]
   )
 
+  const totalGreenery = useMemo(
+    () =>
+      Object.values(selectedGreenery).reduce(
+        (total, qty) => total + qty,
+        0
+      ),
+    [selectedGreenery]
+  )
+
+  const hasSelection =
+    flowerTypesCount > 0 ||
+    greeneryTypesCount > 0 ||
+    selectedContainer !== null
+
+  const composition = useMemo(
+    () =>
+      buildComposition(
+        selectedFlowers,
+        flowers,
+        selectedGreenery,
+        greeneries
+      ),
+    [selectedFlowers, flowers, selectedGreenery, greeneries]
+  )
+
+  const hasVisual =
+    composition.nodes.length > 0 || selectedContainerObj !== null
+
+  const liveSummary = t("atelier.summary.live", {
+    types: flowerTypesCount,
+    stems: totalFlowers,
+    total: formatPrice(totalPrice, t("common.currency")),
+  })
+
+  const quotaText =
+    aiRemaining === null
+      ? t("atelier.ai.quotaInitial")
+      : aiRemaining > 0
+        ? t("atelier.ai.quotaLeft", { count: aiRemaining })
+        : t("atelier.ai.quotaExhausted")
+
+  const stepIndex = useMemo(
+    () => STEPS.findIndex(step => step.key === activeStep),
+    [activeStep]
+  )
+
+  const isLastStep = stepIndex === STEPS.length - 1
+
   // ───────────────────────────────────────────────────────────
-  // Flower Quantity
+  // Quantities — capped to the API contract, friendly toasts
+  // instead of silent rejections.
   // ───────────────────────────────────────────────────────────
 
   const updateFlowerQty = useCallback(
     (id: string, delta: number) => {
       setSelectedFlowers(prev => {
         const current = prev[id] || 0
-        const qty = Math.max(
-          0,
-          current + delta
-        )
+        const isNewType = current === 0 && delta > 0
+        const typeCount = Object.keys(prev).length
+
+        if (
+          isNewType &&
+          typeCount >= MAX_FLOWER_TYPES &&
+          delta > 0
+        ) {
+          toast.info(t("atelier.limit.types"))
+          return prev
+        }
+
+        if (delta > 0 && current >= MAX_PER_TYPE) {
+          toast.info(t("atelier.limit.qty"))
+          return prev
+        }
+
+        const qty = Math.max(0, current + delta)
 
         const next = { ...prev }
 
@@ -601,22 +1004,31 @@ export default function AtelierPage() {
 
       setAiImageUrl(null)
     },
-    []
+    [t]
   )
-
-  // ───────────────────────────────────────────────────────────
-  // Greenery Quantity
-  // ───────────────────────────────────────────────────────────
 
   const updateGreeneryQty = useCallback(
     (id: string, delta: number) => {
       setSelectedGreenery(prev => {
         const current = prev[id] || 0
+        const isNewType = current === 0 && delta > 0
+        const typeCount = Object.keys(prev).length
 
-        const qty = Math.max(
-          0,
-          current + delta
-        )
+        if (
+          isNewType &&
+          typeCount >= MAX_GREENERY_TYPES &&
+          delta > 0
+        ) {
+          toast.info(t("atelier.limit.types"))
+          return prev
+        }
+
+        if (delta > 0 && current >= MAX_PER_TYPE) {
+          toast.info(t("atelier.limit.qty"))
+          return prev
+        }
+
+        const qty = Math.max(0, current + delta)
 
         const next = { ...prev }
 
@@ -631,11 +1043,11 @@ export default function AtelierPage() {
 
       setAiImageUrl(null)
     },
-    []
+    [t]
   )
 
   // ───────────────────────────────────────────────────────────
-  // Presets
+  // Presets — same matching logic; unavailable becomes a toast.
   // ───────────────────────────────────────────────────────────
 
   const applyPreset = useCallback(
@@ -738,22 +1150,19 @@ export default function AtelierPage() {
       }
 
       if (Object.keys(next).length === 0) {
-        window.alert(
-          "عذراً، هذا الاقتراح غير متاح حالياً، اختر زهورك يدوياً 🌸"
-        )
+        toast.info(t("atelier.preset.unavailable"))
         return
       }
 
       setSelectedFlowers(next)
       setShowPresets(false)
       setAiImageUrl(null)
-      setActiveStep("flowers")
     },
-    [flowers]
+    [flowers, t]
   )
 
   // ───────────────────────────────────────────────────────────
-  // Reset
+  // Reset — two-step confirmation so a slip never wipes a design
   // ───────────────────────────────────────────────────────────
 
   const clearAll = useCallback(() => {
@@ -762,36 +1171,141 @@ export default function AtelierPage() {
     setSelectedContainer(null)
 
     if (bouquetSizes.length > 0) {
-      const regular = bouquetSizes.find(
-        size => size.key === "regular"
+      const classic = bouquetSizes.find(
+        size => size.key === "classic"
       )
 
       setSelectedSize(
-        regular?.key || bouquetSizes[0].key
+        classic?.key || bouquetSizes[0].key
       )
     } else {
       setSelectedSize("")
     }
 
     setGiftMessage("")
-    setActiveStep("flowers")
     setShowPresets(true)
     setAiImageUrl(null)
     setAiRemaining(null)
+    setAiFailed(false)
     setAdded(false)
     setColorFilter("all")
+    setActiveStep("flowers")
+    setMaxUnlocked(0)
   }, [bouquetSizes])
 
+  const handleReset = useCallback(() => {
+    if (!confirmReset) {
+      setConfirmReset(true)
+
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current)
+      }
+
+      resetTimerRef.current = window.setTimeout(
+        () => setConfirmReset(false),
+        4000
+      )
+
+      return
+    }
+
+    setConfirmReset(false)
+
+    if (resetTimerRef.current !== null) {
+      window.clearTimeout(resetTimerRef.current)
+    }
+
+    clearAll()
+  }, [confirmReset, clearAll])
+
   // ───────────────────────────────────────────────────────────
-  // AI Preview
+  // Selection handlers
+  // ───────────────────────────────────────────────────────────
+
+  const handleContainerSelect = useCallback(
+    (containerId: string) => {
+      setSelectedContainer(prev =>
+        prev === containerId
+          ? null
+          : containerId
+      )
+
+      setAiImageUrl(null)
+    },
+    []
+  )
+
+  const handleSizeSelect = useCallback(
+    (sizeKey: string) => {
+      setSelectedSize(sizeKey)
+      setAiImageUrl(null)
+    },
+    []
+  )
+
+  // ───────────────────────────────────────────────────────────
+  // Wizard navigation — validation happens before advancing,
+  // and every step stays reachable once it has been unlocked.
+  // ───────────────────────────────────────────────────────────
+
+  const scrollToStep = useCallback(() => {
+    // jsdom has no scrollIntoView; smoothness comes from the global
+    // scroll-behavior (and respects prefers-reduced-motion via CSS).
+    contentRef.current?.scrollIntoView?.({ block: "start" })
+  }, [])
+
+  const stepIsValid = useCallback(
+    (step: StepKey) => {
+      if (step === "flowers") {
+        return totalFlowers > 0
+      }
+
+      // Greenery, container, size and message are all optional.
+      return true
+    },
+    [totalFlowers]
+  )
+
+  const goToStep = useCallback(
+    (index: number) => {
+      if (index > maxUnlocked || index === stepIndex) return
+
+      setActiveStep(STEPS[index].key)
+      scrollToStep()
+    },
+    [maxUnlocked, stepIndex, scrollToStep]
+  )
+
+  const nextStep = useCallback(() => {
+    if (!stepIsValid(activeStep)) {
+      toast.error(t("atelier.validation.needFlowers"))
+      return
+    }
+
+    const nextIndex = Math.min(stepIndex + 1, STEPS.length - 1)
+
+    setActiveStep(STEPS[nextIndex].key)
+    setMaxUnlocked(current => Math.max(current, nextIndex))
+    scrollToStep()
+  }, [activeStep, stepIndex, stepIsValid, t, scrollToStep])
+
+  const prevStep = useCallback(() => {
+    const prevIndex = Math.max(stepIndex - 1, 0)
+
+    setActiveStep(STEPS[prevIndex].key)
+    scrollToStep()
+  }, [stepIndex, scrollToStep])
+
+  // ───────────────────────────────────────────────────────────
+  // AI Preview — same API contract and quota accounting. The
+  // illustrative composition stays visible under the loading
+  // overlay, and failures never masquerade as a generated image.
   // ───────────────────────────────────────────────────────────
 
   const handleGenerateAiPreview =
     useCallback(async () => {
       if (totalFlowers === 0) {
-        window.alert(
-          "الرجاء اختيار زهور أولاً"
-        )
+        toast.error(t("atelier.ai.needFlowers"))
         return
       }
 
@@ -800,13 +1314,12 @@ export default function AtelierPage() {
       }
 
       if (aiRemaining === 0) {
-        window.alert(
-          "انتهت محاولات المعاينة المجانية لهذا اليوم."
-        )
+        toast.error(t("atelier.ai.quotaExhausted"))
         return
       }
 
       setIsGeneratingAi(true)
+      setAiFailed(false)
       setAiImageUrl(null)
 
       try {
@@ -843,16 +1356,25 @@ export default function AtelierPage() {
           }
         )
 
-        const data = await res.json()
+        const data = (await res.json()) as {
+          imageUrl?: string
+          remaining?: number
+          error?: string
+        }
 
         if (!res.ok) {
-          window.alert(
-            data?.error ||
-            "تعذر توليد الصورة حالياً"
+          // Arabic users get the exact server message; English users
+          // get a clean translated one (server messages are Arabic).
+          toast.error(
+            lang === "ar" && data.error
+              ? data.error
+              : t("atelier.ai.errorGeneric")
           )
 
+          setAiFailed(true)
+
           if (
-            typeof data?.remaining ===
+            typeof data.remaining ===
             "number"
           ) {
             setAiRemaining(
@@ -863,16 +1385,17 @@ export default function AtelierPage() {
           return
         }
 
-        if (!data?.imageUrl) {
+        if (!data.imageUrl) {
           throw new Error(
             "AI response did not include imageUrl"
           )
         }
 
         setAiImageUrl(data.imageUrl)
+        setAiFailed(false)
 
         if (
-          typeof data?.remaining ===
+          typeof data.remaining ===
           "number"
         ) {
           setAiRemaining(
@@ -881,13 +1404,12 @@ export default function AtelierPage() {
         }
       } catch (err) {
         console.error(
-          "AI Preview Error:",
+          "[atelier] AI preview failed:",
           err
         )
 
-        window.alert(
-          "تعذر توليد الصورة حالياً، يرجى المحاولة مرة أخرى."
-        )
+        setAiFailed(true)
+        toast.error(t("atelier.ai.errorGeneric"))
       } finally {
         setIsGeneratingAi(false)
       }
@@ -899,98 +1421,85 @@ export default function AtelierPage() {
       selectedGreenery,
       selectedContainer,
       selectedSize,
+      lang,
+      t,
     ])
 
   // ───────────────────────────────────────────────────────────
-  // Container Selection
-  // ───────────────────────────────────────────────────────────
-
-  const handleContainerSelect = useCallback(
-    (containerId: string) => {
-      setSelectedContainer(prev =>
-        prev === containerId
-          ? null
-          : containerId
-      )
-
-      setAiImageUrl(null)
-    },
-    []
-  )
-
-  // ───────────────────────────────────────────────────────────
-  // Size Selection
-  // ───────────────────────────────────────────────────────────
-
-  const handleSizeSelect = useCallback(
-    (sizeKey: string) => {
-      setSelectedSize(sizeKey)
-      setAiImageUrl(null)
-    },
-    []
-  )
-
-  // ───────────────────────────────────────────────────────────
-  // Add To Cart
+  // Add To Cart — the payload keeps the exact contract the
+  // checkout route expects. Every container (including wraps)
+  // travels through vaseId because that is the field the server
+  // prices and validates ("vaseId يمثل الآن الحاوية الموحّدة").
   // ───────────────────────────────────────────────────────────
 
   const handleAddToCart = useCallback(() => {
     if (totalFlowers === 0) {
-      window.alert(
-        "اختر زهرة واحدة على الأقل"
-      )
+      toast.error(t("atelier.ai.needFlowers"))
       return
     }
 
-    const selectedFlowerNames =
-      Object.entries(
-        selectedFlowers
-      )
-        .map(([id, qty]) => {
-          const flower =
-            flowers.find(
-              item => item.id === id
-            )
+    const listByLang = (forLang: "ar" | "en") => {
+      const separator = forLang === "ar" ? "، " : ", "
 
-          return `${flower?.name_ar ||
-            flower?.name ||
-            "زهرة"
-            } ×${qty}`
+      return Object.entries(selectedFlowers)
+        .map(([id, qty]) => {
+          const flower = flowers.find(
+            item => item.id === id
+          )
+
+          if (!flower) return ""
+
+          const name =
+            forLang === "ar"
+              ? flower.name_ar || flower.name
+              : flower.name
+
+          return `${name} ×${qty}`
         })
-        .join("، ")
+        .filter(Boolean)
+        .join(separator)
+    }
+
+    const flowerListAr = listByLang("ar")
+    const flowerListEn = listByLang("en")
+    const activeList = lang === "en" ? flowerListEn : flowerListAr
+
+    const nameAr = `باقة مخصصة — ${flowerListAr}`
+    const nameEn = `Custom bouquet — ${flowerListEn}`
+    const bouquetName = lang === "en" ? nameEn : nameAr
 
     const now =
       new Date().toISOString()
 
     const containerName =
       selectedContainerObj
-        ? selectedContainerObj.name_ar ||
-        selectedContainerObj.name
+        ? containerLabelOf(selectedContainerObj)
         : ""
 
     const sizeName =
-      selectedSizeObj?.label_ar ||
-      ""
+      selectedSizeObj
+        ? sizeLabelOf(selectedSizeObj)
+        : ""
 
     const descriptionParts = [
-      `زهور: ${selectedFlowerNames}`,
+      t("atelier.custom.flowers", { list: activeList }),
     ]
 
     if (containerName) {
       descriptionParts.push(
-        `الحاوية: ${containerName}`
+        t("atelier.custom.container", { name: containerName })
       )
     }
 
     if (sizeName) {
       descriptionParts.push(
-        `الحجم: ${sizeName}`
+        t("atelier.custom.size", { name: sizeName })
       )
     }
 
     if (giftMessage.trim()) {
       descriptionParts.push(
-        `رسالة: ${giftMessage.trim()}`
+        t("atelier.custom.message", { text: giftMessage.trim() })
       )
     }
 
@@ -1003,13 +1512,11 @@ export default function AtelierPage() {
     const customProduct: Product = {
       id: `custom-${Date.now()}`,
 
-      name: `باقة مخصصة — ${selectedFlowerNames}`,
+      name: bouquetName,
 
-      name_en:
-        "Custom Bouquet",
+      name_en: nameEn,
 
-      category:
-        "custom" as const,
+      category: "custom" as const,
 
       price: totalPrice,
 
@@ -1022,16 +1529,13 @@ export default function AtelierPage() {
       images: [],
 
       description:
-        descriptionParts.join(
-          " | "
-        ),
+        descriptionParts.join(" | "),
 
       description_en: null,
 
-      badge: "مخصص",
+      badge: t("atelier.badge"),
 
-      badge_color:
-        "#0D5C63",
+      badge_color: "#5E7261",
 
       in_stock: true,
 
@@ -1042,27 +1546,6 @@ export default function AtelierPage() {
       created_at: now,
 
       updated_at: now,
-    }
-
-    // ─────────────────────────────────────────────
-    // Preserve existing Cart structure
-    // but correctly map container type.
-    // ─────────────────────────────────────────────
-
-    let wrapId: string | null = null
-    let vaseId: string | null = null
-
-    if (selectedContainerObj) {
-      if (
-        selectedContainerObj.container_type ===
-        "wrap"
-      ) {
-        wrapId =
-          selectedContainerObj.id
-      } else {
-        vaseId =
-          selectedContainerObj.id
-      }
     }
 
     addItem({
@@ -1080,12 +1563,15 @@ export default function AtelierPage() {
                 item => item.id === id
               )
 
-            return `${flower?.name_ar ||
-              flower?.name ||
-              "زهرة"
-              } ×${qty}`
+            const name = lang === "en"
+              ? flower?.name || ""
+              : flower?.name_ar || flower?.name || ""
+
+            return `${name} ×${qty}`
           }),
 
+        // Cart display keeps the wrap/vase wording split; the
+        // server rebuilds these strings from bouquet_selection.
         wrap:
           selectedContainerObj
             ?.container_type ===
@@ -1113,136 +1599,57 @@ export default function AtelierPage() {
             qty,
           })),
 
-        wrapId,
+        greenery:
+          Object.entries(
+            selectedGreenery
+          ).map(([id, qty]) => ({
+            id,
+            qty,
+          })),
 
-        vaseId,
+        // The unified container the server prices and validates.
+        wrapId: null,
+
+        vaseId: selectedContainerObj
+          ? selectedContainerObj.id
+          : null,
+
+        sizeKey: selectedSize,
       },
     })
 
-    triggerConfetti()
+    notifyAddedToCart(
+      t("toast.added", { name: t("atelier.custom.name") }),
+      t("toast.viewCart")
+    )
 
     setAdded(true)
 
-    window.setTimeout(() => {
-      window.location.href =
-        "/cart"
-    }, 1200)
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current)
+    }
+
+    addedTimerRef.current = window.setTimeout(
+      () => setAdded(false),
+      3000
+    )
   }, [
     totalFlowers,
     selectedFlowers,
+    selectedGreenery,
+    selectedSize,
     flowers,
     selectedContainerObj,
+    selectedSizeObj,
     totalPrice,
     giftMessage,
     addItem,
-    selectedSizeObj,
     aiImageUrl,
+    lang,
+    t,
+    containerLabelOf,
+    sizeLabelOf,
   ])
-
-  // ───────────────────────────────────────────────────────────
-  // Deterministic CSS Preview
-  // ───────────────────────────────────────────────────────────
-
-  const bouquetPreviewItems =
-    useMemo(() => {
-      const items: {
-        id: string
-        color: string
-        image: string | null
-        size: number
-      }[] = []
-
-      let flowerIndex = 0
-
-      Object.entries(
-        selectedFlowers
-      ).forEach(([id, qty]) => {
-        const flower =
-          flowers.find(
-            item => item.id === id
-          )
-
-        if (!flower) return
-
-        const count = Math.min(
-          qty,
-          12
-        )
-
-        for (
-          let i = 0;
-          i < count;
-          i++
-        ) {
-          const position =
-            PREVIEW_POSITIONS[
-            flowerIndex %
-            PREVIEW_POSITIONS.length
-            ]
-
-          items.push({
-            id: `${id}-${i}`,
-            color:
-              flower.color ||
-              "#ff6b9d",
-            image:
-              flower.image || null,
-            size:
-              34 *
-              position.scale,
-          })
-
-          flowerIndex++
-        }
-      })
-
-      return items
-    }, [
-      selectedFlowers,
-      flowers,
-    ])
-
-  // ───────────────────────────────────────────────────────────
-  // Steps
-  // ───────────────────────────────────────────────────────────
-
-  const steps: {
-    key: Step
-    label: string
-    icon: string
-  }[] = [
-      {
-        key: "flowers",
-        label: "الزهور",
-        icon: "🌸",
-      },
-      {
-        key: "greenery",
-        label: "الأوراق",
-        icon: "🌿",
-      },
-      {
-        key: "container",
-        label: "الحاوية",
-        icon: "🎁",
-      },
-      {
-        key: "size",
-        label: "الحجم",
-        icon: "📏",
-      },
-      {
-        key: "message",
-        label: "الإهداء",
-        icon: "💌",
-      },
-    ]
-
-  const stepIndex =
-    steps.findIndex(
-      step =>
-        step.key === activeStep
-    )
 
   // ───────────────────────────────────────────────────────────
   // Loading
@@ -1250,12 +1657,15 @@ export default function AtelierPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-flore-bg" dir="rtl">
+      <div className="flore-atelier-page flex min-h-screen items-center justify-center bg-flore-bg px-4">
         <div className="text-center">
-          <div className="w-14 h-14 mx-auto mb-5 rounded-full border-2 border-flore-subtle border-t-flore-primary animate-spin" />
-          <p className="flore-eyebrow mb-2">ATELIER</p>
-          <p className="text-flore-text-secondary text-sm">
-            نُجهّز لك مساحة التصميم...
+          <span
+            className="mx-auto mb-5 block h-14 w-14 animate-spin rounded-full border-2 border-flore-subtle border-t-flore-primary"
+            aria-hidden="true"
+          />
+          <p className="flore-eyebrow mb-2">{t("atelier.eyebrow")}</p>
+          <p className="text-sm text-flore-text-secondary" dir="auto">
+            {t("atelier.loading")}
           </p>
         </div>
       </div>
@@ -1263,319 +1673,668 @@ export default function AtelierPage() {
   }
 
   // ───────────────────────────────────────────────────────────
-  // Error — رسالة ودّية للعميل، التفاصيل التقاسية في الـ console فقط
+  // Error — رسالة ودّية للعميل، التفاصيل التقنية في الـ console فقط
   // ───────────────────────────────────────────────────────────
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-flore-bg px-4" dir="rtl">
-        <div className="text-center bg-flore-card rounded-3xl border border-flore-border/70 p-10 shadow-luxury-soft max-w-sm mx-auto">
-          <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-flore-error/10 flex items-center justify-center">
-            <AlertCircle className="h-9 w-9 text-flore-error" strokeWidth={1.5} />
+      <div className="flore-atelier-page flex min-h-screen items-center justify-center bg-flore-bg px-4">
+        <div className="max-w-sm mx-auto rounded-3xl border border-flore-border/70 bg-flore-card p-10 text-center shadow-luxury-soft">
+          <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-flore-error/10">
+            <AlertCircle className="h-9 w-9 text-flore-error" strokeWidth={1.5} aria-hidden="true" />
           </div>
 
-          <h2 className="font-amiri text-2xl font-bold text-flore-text-primary mb-2">
-            تعذّر فتح الأتيليه
-          </h2>
+          <h1 className="font-amiri text-2xl font-bold text-flore-text-primary mb-2" dir="auto">
+            {t("atelier.error.title")}
+          </h1>
 
-          <p className="text-flore-text-secondary text-sm leading-loose mb-8">
-            حدث خلل مؤقت في الاتصال. جرّب تحديث الصفحة، وإن استمر الأمر تواصل معنا ونسعد بخدمتك مباشرة.
+          <p className="text-sm leading-loose text-flore-text-secondary mb-8" dir="auto">
+            {t("atelier.error.text")}
           </p>
 
-          <button
+          <Button
+            variant="primary"
             onClick={() => window.location.reload()}
-            className="inline-flex items-center gap-2 bg-flore-primary text-white px-8 py-3 rounded-full font-bold text-sm hover:bg-flore-primary-dark active:scale-[0.97] transition-all duration-200 ease-flore cursor-pointer"
+            className="mx-auto"
           >
-            <RefreshCw className="h-4 w-4" />
-            إعادة المحاولة
-          </button>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            {t("atelier.error.retry")}
+          </Button>
         </div>
       </div>
     )
   }
+
+  // ───────────────────────────────────────────────────────────
+  // Render helpers
+  // ───────────────────────────────────────────────────────────
+
+  const flowersMeta =
+    flowerTypesCount > 0
+      ? t("atelier.summary.flowersValue", {
+        types: flowerTypesCount,
+        stems: totalFlowers,
+      })
+      : undefined
+
+  const greeneryMeta =
+    greeneryTypesCount > 0
+      ? t("atelier.summary.pieces", { count: totalGreenery })
+      : undefined
+
+  /** The shared summary card — one instance per breakpoint, ids suffixed. */
+  const renderSummaryCard = (variant: "desktop" | "mobile") => (
+    <div className="overflow-hidden rounded-3xl border border-flore-border/70 bg-flore-card shadow-luxury">
+      <div className="border-b border-flore-border/60 px-6 py-5 text-center">
+        <h2
+          id={`atelier-summary-title-${variant}`}
+          className="font-amiri text-xl font-bold text-flore-text-primary"
+          dir="auto"
+        >
+          {t("atelier.summary.title")}
+        </h2>
+      </div>
+
+      {/* Preview slot */}
+      <div className="relative aspect-[3/4] overflow-hidden border-b border-flore-border/60 bg-gradient-to-b from-flore-bg-alt to-flore-subtle/40">
+        {aiImageUrl ? (
+          <>
+            <Image
+              src={aiImageUrl}
+              alt={t("atelier.ai.previewAlt")}
+              fill
+              sizes="(max-width: 1024px) 100vw, 400px"
+              className="object-cover"
+            />
+
+            <span
+              className="absolute top-3 start-3 z-10 rounded-full bg-flore-primary px-3 py-1 text-xs font-bold text-white"
+              dir="auto"
+            >
+              {t("atelier.ai.badge")}
+            </span>
+          </>
+        ) : (
+          <>
+            {hasVisual && (
+              <div
+                className="absolute bottom-[36%] left-1/2 h-5 w-[62%] -translate-x-1/2 rounded-[100%] bg-flore-text-primary/10 blur-md"
+                aria-hidden="true"
+              />
+            )}
+
+            <div
+              className="absolute inset-x-0 bottom-[36%] top-0"
+              aria-hidden="true"
+            >
+              {composition.nodes.map(node => (
+                <div
+                  key={node.key}
+                  className="absolute transition-[left,top] duration-500 ease-flore"
+                  style={{
+                    left: `${node.x}%`,
+                    top: `${node.y}%`,
+                    width: node.width,
+                    height: node.height,
+                    transform: `translate(-50%, -50%) rotate(${node.rotation}deg)`,
+                    zIndex: node.z,
+                  }}
+                >
+                  {node.kind === "flower" ? (
+                    node.image ? (
+                      <Image
+                        src={node.image}
+                        alt=""
+                        width={node.width}
+                        height={node.height}
+                        className="h-full w-full rounded-full border-2 border-white object-cover shadow-luxury-soft"
+                      />
+                    ) : (
+                      <div
+                        className="h-full w-full rounded-full border-2 border-white shadow-luxury-soft"
+                        style={{ backgroundColor: node.color }}
+                      />
+                    )
+                  ) : node.image ? (
+                    <Image
+                      src={node.image}
+                      alt=""
+                      width={node.width}
+                      height={node.height}
+                      className="h-full w-full rounded-full border border-white/70 object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="h-full w-full rounded-full"
+                      style={{
+                        background:
+                          "linear-gradient(160deg, var(--flore-sage), var(--flore-primary-dark))",
+                      }}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Container zone */}
+            <div
+              className="absolute inset-x-0 bottom-0 flex h-[38%] items-end justify-center pb-4"
+              aria-hidden="true"
+            >
+              {selectedContainerObj &&
+                (selectedContainerObj.image ? (
+                  <div className="relative h-full w-[72%] overflow-hidden rounded-t-3xl">
+                    <Image
+                      src={selectedContainerObj.image}
+                      alt=""
+                      fill
+                      sizes="(max-width: 1024px) 100vw, 400px"
+                      className="object-cover"
+                    />
+                  </div>
+                ) : (
+                  <ContainerSilhouette
+                    type={selectedContainerObj.container_type}
+                  />
+                ))}
+            </div>
+
+            {hasVisual && (
+              <span
+                className="absolute top-3 start-3 z-20 rounded-full border border-flore-border/70 bg-flore-card/90 px-3 py-1 text-[11px] font-bold text-flore-text-secondary backdrop-blur-sm"
+                dir="auto"
+              >
+                {t("atelier.preview.illustrative")}
+              </span>
+            )}
+
+            {composition.overflow > 0 && (
+              <span
+                className="absolute bottom-3 end-3 z-20 rounded-full border border-flore-border/60 bg-flore-card/95 px-2.5 py-1 text-[11px] font-bold text-flore-text-primary shadow-luxury-soft"
+                dir="auto"
+              >
+                {t("atelier.overflow", { count: composition.overflow })}
+              </span>
+            )}
+
+            {!hasVisual && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+                <Flower2 className="h-10 w-10 text-flore-sage" strokeWidth={1.25} aria-hidden="true" />
+
+                <p className="max-w-[220px] text-xs leading-relaxed text-flore-text-secondary" dir="auto">
+                  {t("atelier.summary.empty")}
+                </p>
+              </div>
+            )}
+
+            {isGeneratingAi && (
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-flore-bg/85 p-6 text-center backdrop-blur-[2px]">
+                <span
+                  className="h-10 w-10 animate-spin rounded-full border-2 border-flore-primary/20 border-t-flore-primary"
+                  aria-hidden="true"
+                />
+
+                <p className="text-sm font-bold text-flore-text-primary" dir="auto">
+                  {t("atelier.ai.generating")}
+                </p>
+
+                <p className="text-xs text-flore-text-secondary" dir="auto">
+                  {t("atelier.ai.generatingHint")}
+                </p>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Rows */}
+      <div className="space-y-4 p-6">
+        <div className="space-y-2.5 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-flore-text-secondary" dir="auto">
+              {t("atelier.summary.flowers")}
+            </span>
+
+            <span className="flex items-baseline gap-2">
+              <span className="font-bold text-flore-text-primary" dir="auto">
+                {flowerTypesCount > 0
+                  ? t("atelier.summary.flowersValue", {
+                    types: flowerTypesCount,
+                    stems: totalFlowers,
+                  })
+                  : "—"}
+              </span>
+
+              {flowersTotalPrice > 0 && (
+                <span className="text-xs font-medium text-flore-text-secondary">
+                  <span className="flore-price" dir="ltr">
+                    {formatPrice(flowersTotalPrice, "")}
+                  </span>{" "}
+                  {t("common.currency")}
+                </span>
+              )}
+            </span>
+          </div>
+
+          {greeneries.length > 0 && (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-flore-text-secondary" dir="auto">
+                {t("atelier.summary.greenery")}
+              </span>
+
+              <span className="flex items-baseline gap-2">
+                <span className="font-bold text-flore-text-primary" dir="auto">
+                  {greeneryTypesCount > 0
+                    ? t("atelier.summary.pieces", { count: totalGreenery })
+                    : "—"}
+                </span>
+
+                {greeneryTotalPrice > 0 && (
+                  <span className="text-xs font-medium text-flore-text-secondary">
+                    <span className="flore-price" dir="ltr">
+                      {formatPrice(greeneryTotalPrice, "")}
+                    </span>{" "}
+                    {t("common.currency")}
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-flore-text-secondary" dir="auto">
+              {t("atelier.summary.container")}
+            </span>
+
+            <span className="flex items-baseline gap-2">
+              <span className="font-bold text-flore-text-primary" dir="auto">
+                {selectedContainerObj
+                  ? containerLabelOf(selectedContainerObj)
+                  : "—"}
+              </span>
+
+              {containerPrice > 0 && (
+                <span className="text-xs font-medium text-flore-text-secondary">
+                  <span className="flore-price" dir="ltr">
+                    {formatPrice(containerPrice, "")}
+                  </span>{" "}
+                  {t("common.currency")}
+                </span>
+              )}
+            </span>
+          </div>
+
+          {bouquetSizes.length > 0 && (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-flore-text-secondary" dir="auto">
+                {t("atelier.summary.size")}
+              </span>
+
+              <span className="font-bold text-flore-text-primary" dir="auto">
+                {selectedSizeObj
+                  ? `${sizeLabelOf(selectedSizeObj)} · ${t("atelier.size.stems", { count: selectedSizeObj.stem_count })}`
+                  : "—"}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Estimated total */}
+        <div className="space-y-2 border-t border-dashed border-flore-border pt-4">
+          {sizeMultiplier !== 1 && (
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="text-flore-text-secondary" dir="auto">
+                {t("atelier.summary.multiplier", { value: sizeMultiplier })}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-flore-text-primary" dir="auto">
+              {t("atelier.summary.estimated")}
+            </span>
+
+            <span className="font-amiri text-2xl font-bold text-flore-primary">
+              <span
+                data-testid={`atelier-total-${variant}`}
+                className="flore-price"
+                dir="ltr"
+              >
+                {formatPrice(totalPrice, "")}
+              </span>
+              <span className="text-sm"> {t("common.currency")}</span>
+            </span>
+          </div>
+
+          <p className="text-xs text-flore-text-secondary" dir="auto">
+            {t("atelier.summary.priceNote")}
+          </p>
+        </div>
+
+        {/* CTAs */}
+        <Button
+          variant="primary"
+          size="lg"
+          className="w-full"
+          onClick={handleGenerateAiPreview}
+          disabled={totalFlowers === 0 || aiRemaining === 0}
+          isLoading={isGeneratingAi}
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          {aiImageUrl
+            ? t("atelier.ai.regenerate")
+            : aiFailed
+              ? t("atelier.ai.retry")
+              : t("atelier.ai.show")}
+        </Button>
+
+        {aiFailed && !isGeneratingAi && (
+          <p className="text-center text-xs text-flore-error" dir="auto">
+            {t("atelier.ai.errorGeneric")}
+          </p>
+        )}
+
+        <p className="text-center text-xs text-flore-text-secondary" dir="auto">
+          {quotaText}
+        </p>
+
+        <Button
+          variant="gold"
+          size="lg"
+          className="w-full"
+          onClick={handleAddToCart}
+          disabled={totalFlowers === 0 || added}
+        >
+          {added ? (
+            <>
+              <Check className="h-4 w-4" aria-hidden="true" />
+              {t("atelier.added")}
+            </>
+          ) : (
+            <>
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              {t("atelier.add")}
+            </>
+          )}
+        </Button>
+
+        {hasSelection && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(
+              "w-full",
+              confirmReset && "text-flore-error hover:text-flore-error"
+            )}
+            onClick={handleReset}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            {confirmReset
+              ? t("atelier.reset.confirm")
+              : t("atelier.reset")}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
 
   // ───────────────────────────────────────────────────────────
   // Render
   // ───────────────────────────────────────────────────────────
 
+  const nextIcon = (
+    <ChevronLeft
+      className={cn("h-4 w-4", dir === "ltr" && "rotate-180")}
+      aria-hidden="true"
+    />
+  )
+
+  const backIcon = (
+    <ChevronRight
+      className={cn("h-4 w-4", dir === "ltr" && "rotate-180")}
+      aria-hidden="true"
+    />
+  )
+
   return (
-    <div
-      className="min-h-screen bg-flore-bg pb-32 font-noto"
-      dir="rtl"
-    >
-      <div className="flore-atelier-page max-w-6xl mx-auto px-4 py-6">
+    <div className="flore-atelier-page min-h-screen bg-flore-bg pb-44 md:pb-16">
+      <div className="flore-container py-8 md:py-14">
 
         {/* ─────────────────────────────────────────────── */}
         {/* Header */}
         {/* ─────────────────────────────────────────────── */}
 
-        <div className="text-center mb-8 md:mb-10">
-          <p className="flore-eyebrow mb-4">
-            <span className="font-display italic normal-case tracking-[0.12em] text-sm">Atelier Floré</span>
-          </p>
+        <header className="text-center">
+          <p className="flore-eyebrow">{t("atelier.eyebrow")}</p>
 
-          <h1 className="font-amiri text-4xl md:text-5xl font-bold text-flore-text-primary mb-3">
-            أتيليه فلوري
+          <h1 className="mt-4 font-amiri text-4xl font-bold text-flore-text-primary md:text-5xl" dir="auto">
+            {t("atelier.title")}
           </h1>
 
-          <div className="flex items-center justify-center gap-3 mb-4" aria-hidden="true">
+          <div className="my-4 flex items-center justify-center gap-3" aria-hidden="true">
             <span className="h-px w-12 bg-flore-gold-dark/50" />
             <span className="h-1 w-1 rotate-45 bg-flore-gold-dark" />
             <span className="h-px w-12 bg-flore-gold-dark/50" />
           </div>
 
-          <p className="text-flore-text-secondary text-base md:text-lg max-w-lg mx-auto leading-relaxed">
-            صمّم باقتك الخاصة خطوة بخطوة —
-            من الزهرة إلى الحاوية
+          <p className="mx-auto max-w-lg leading-relaxed text-flore-text-secondary" dir="auto">
+            {t("atelier.subtitle")}
           </p>
-        </div>
+        </header>
+
+        <p role="status" aria-atomic="true" className="sr-only">
+          {liveSummary}
+        </p>
 
         {/* ─────────────────────────────────────────────── */}
         {/* Stepper */}
         {/* ─────────────────────────────────────────────── */}
 
-        <div className="flex items-center justify-center gap-2 md:gap-4 mb-10 overflow-x-auto pb-2">
-          {steps.map(
-            (step, idx) => {
-              const isActive =
-                step.key ===
-                activeStep
-
-              const isPast =
-                idx < stepIndex
-
-              const isClickable =
-                idx <=
-                stepIndex + 1
+        <nav aria-label={t("atelier.progress")} className="mt-10 mb-8 md:mb-10">
+          <ol
+            className="flex items-center justify-center gap-1 overflow-x-auto pb-2 md:gap-2"
+            role="list"
+          >
+            {STEPS.map((step, idx) => {
+              const isActive = idx === stepIndex
+              const isPast = idx < stepIndex
+              const isUnlocked = idx <= maxUnlocked
 
               return (
-                <button
-                  key={step.key}
-                  onClick={() =>
-                    isClickable &&
-                    setActiveStep(
-                      step.key
-                    )
-                  }
-                  disabled={
-                    !isClickable
-                  }
-                  className={`flex items-center gap-2.5 whitespace-nowrap transition-all duration-300 ${!isClickable
-                    ? "opacity-30 cursor-not-allowed"
-                    : "cursor-pointer"
-                    }`}
-                >
-                  <span
-                    className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold border-2 transition-all duration-300 ${isActive
-                      ? "border-flore-primary bg-flore-primary text-white"
-                      : isPast
-                        ? "border-flore-primary text-flore-primary"
-                        : "border-flore-border text-flore-text-secondary"
-                      }`}
-                  >
-                    {isPast ? (
-                      <svg
-                        className="w-4 h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2.5}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                    ) : (
-                      String(
-                        idx + 1
-                      ).padStart(
-                        2,
-                        "0"
-                      )
+                <li key={step.key} className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => goToStep(idx)}
+                    disabled={!isUnlocked}
+                    aria-current={isActive ? "step" : undefined}
+                    aria-label={t(step.titleKey)}
+                    title={t(step.titleKey)}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 py-2",
+                      !isUnlocked && "cursor-not-allowed opacity-35"
                     )}
-                  </span>
-
-                  <span
-                    className={`text-sm font-medium hidden md:inline ${isActive
-                      ? "text-flore-text-primary font-bold"
-                      : "text-flore-text-secondary"
-                      }`}
                   >
-                    {step.label}
-                  </span>
-
-                  {idx <
-                    steps.length -
-                    1 && (
-                      <span className="w-4 md:w-8 h-px bg-flore-border mx-1" />
-                    )}
-                </button>
-              )
-            }
-          )}
-        </div>
-
-        {/* ─────────────────────────────────────────────── */}
-        {/* Presets */}
-        {/* ─────────────────────────────────────────────── */}
-
-        {showPresets &&
-          activeStep ===
-          "flowers" &&
-          totalFlowers === 0 && (
-            <div className="mb-8">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-flore-text-secondary uppercase tracking-wider">
-                  ابدأ باقتراح سريع
-                </h3>
-
-                <button
-                  onClick={() =>
-                    setShowPresets(
-                      false
-                    )
-                  }
-                  className="text-xs text-flore-primary hover:underline"
-                >
-                  تخطي
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {PRESETS.map(
-                  preset => (
-                    <button
-                      key={
-                        preset.id
-                      }
-                      onClick={() =>
-                        applyPreset(
-                          preset.id
-                        )
-                      }
-                      className="group bg-flore-card rounded-2xl p-4 border-2 border-flore-border hover:border-flore-primary hover:shadow-lg transition-all duration-300 text-right"
+                    <span
+                      className={cn(
+                        "flex h-10 w-10 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors duration-200",
+                        isActive
+                          ? "border-flore-primary bg-flore-primary text-white"
+                          : isPast
+                            ? "border-flore-primary text-flore-primary"
+                            : "border-flore-border text-flore-text-secondary"
+                      )}
                     >
-                      <div className="text-3xl mb-2 group-hover:scale-110 transition-transform duration-300">
-                        {
-                          preset.icon
-                        }
-                      </div>
-
-                      <div className="font-bold text-flore-text-primary text-sm mb-1">
-                        {
-                          preset.label
-                        }
-                      </div>
-
-                      <div className="text-xs text-flore-text-secondary leading-relaxed">
-                        {
-                          preset.desc
-                        }
-                      </div>
-                    </button>
-                  )
-                )}
-              </div>
-            </div>
-          )}
-
-        {/* ─────────────────────────────────────────────── */}
-        {/* Main Grid */}
-        {/* ─────────────────────────────────────────────── */}
-
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-
-          {/* LEFT */}
-          <div className="lg:col-span-3 space-y-6">
-
-            {/* ─────────────────────────────────────── */}
-            {/* FLOWERS */}
-            {/* ─────────────────────────────────────── */}
-
-            {activeStep ===
-              "flowers" && (
-                <div>
-
-                  {/* Filters */}
-                  <div className="flex items-center gap-2 mb-4 overflow-x-auto pb-2">
-                    <span className="text-sm font-bold text-flore-text-secondary whitespace-nowrap ml-1">
-                      تصفية:
+                      {isPast ? (
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        String(idx + 1).padStart(2, "0")
+                      )}
                     </span>
 
-                    {COLOR_FILTERS.map(
-                      cf => (
+                    <span
+                      className={cn(
+                        "hidden whitespace-nowrap text-sm font-medium sm:inline",
+                        isActive
+                          ? "font-bold text-flore-text-primary"
+                          : "text-flore-text-secondary"
+                      )}
+                      dir="auto"
+                    >
+                      {t(step.tabKey)}
+                    </span>
+                  </button>
+
+                  {idx < STEPS.length - 1 && (
+                    <span
+                      className={cn(
+                        "mx-0.5 h-px w-4 md:w-8",
+                        idx < maxUnlocked
+                          ? "bg-flore-primary/40"
+                          : "bg-flore-border"
+                      )}
+                      aria-hidden="true"
+                    />
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+
+          <p className="mt-1 text-center text-[11px] text-flore-text-secondary" dir="auto">
+            {t("atelier.stepOf", {
+              current: stepIndex + 1,
+              total: STEPS.length,
+            })}
+          </p>
+        </nav>
+
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-5 lg:gap-8">
+
+          {/* ─────────────────────────────────────────────── */}
+          {/* Active step */}
+          {/* ─────────────────────────────────────────────── */}
+
+          <div ref={contentRef} className="scroll-mt-24 space-y-10 lg:col-span-3">
+
+            {/* ── 1. Flowers ── */}
+
+            {activeStep === "flowers" && (
+              <Reveal>
+                <section aria-labelledby="atelier-step-flowers">
+                  <SectionHeader
+                    id="atelier-step-flowers"
+                    index={1}
+                    icon={Flower2}
+                    title={t("atelier.step.flowers")}
+                    help={t("atelier.step.flowersHelp")}
+                    meta={flowersMeta}
+                  />
+
+                  {showPresets && flowerTypesCount === 0 && (
+                    <div className="mb-6 rounded-3xl border border-flore-border/70 bg-flore-card p-5 shadow-luxury-soft">
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <h3 className="text-sm font-bold text-flore-text-secondary" dir="auto">
+                          {t("atelier.presets.title")}
+                        </h3>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setShowPresets(false)}
+                        >
+                          {t("atelier.presets.skip")}
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        {PRESETS.map(preset => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => applyPreset(preset.id)}
+                            className="flore-lift rounded-2xl border border-flore-border bg-flore-bg p-4 text-start transition-colors hover:border-flore-primary/60"
+                          >
+                            <preset.icon className="mb-2 h-5 w-5 text-flore-primary" aria-hidden="true" />
+                            <p className="text-sm font-bold text-flore-text-primary" dir="auto">
+                              {t(preset.labelKey)}
+                            </p>
+                            <p className="mt-0.5 text-xs text-flore-text-secondary" dir="auto">
+                              {t(preset.descKey)}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div
+                    className="mb-4 flex flex-wrap items-center gap-2"
+                    role="group"
+                    aria-label={t("atelier.filter.label")}
+                  >
+                    {COLOR_FILTERS.map(cf => {
+                      const isActive = colorFilter === cf.value
+
+                      return (
                         <button
-                          key={
-                            cf.value
-                          }
-                          onClick={() =>
-                            setColorFilter(
-                              cf.value
-                            )
-                          }
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all border-2 whitespace-nowrap ${colorFilter ===
-                            cf.value
-                            ? "border-flore-primary bg-flore-primary/10 text-flore-primary"
-                            : "border-flore-border bg-flore-card text-flore-text-secondary hover:border-flore-primary/50"
-                            }`}
+                          key={cf.value}
+                          type="button"
+                          onClick={() => setColorFilter(cf.value)}
+                          aria-pressed={isActive}
+                          className={cn(
+                            "flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-colors",
+                            isActive
+                              ? "border-flore-primary bg-flore-primary/10 text-flore-primary"
+                              : "border-flore-border bg-flore-card text-flore-text-secondary hover:border-flore-primary/50"
+                          )}
                         >
                           <span
-                            className="w-3 h-3 rounded-full border border-black/10"
-                            style={{
-                              background:
-                                cf.color,
-                            }}
+                            aria-hidden="true"
+                            className="h-3 w-3 rounded-full border border-black/10"
+                            style={{ background: cf.color }}
                           />
-
-                          {
-                            cf.label
-                          }
+                          <span dir="auto">{t(cf.labelKey)}</span>
                         </button>
                       )
-                    )}
+                    })}
                   </div>
 
-                  {/* Flowers */}
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                    {filteredFlowers.map(
-                      flower => {
-                        const qty =
-                          selectedFlowers[
-                          flower.id
-                          ] || 0
-
-                        const isSelected =
-                          qty > 0
+                  {flowers.length === 0 ? (
+                    <div className="rounded-3xl border border-flore-border/70 bg-flore-card p-10 text-center">
+                      <p className="text-flore-text-secondary" dir="auto">
+                        {t("atelier.emptyData")}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+                      {filteredFlowers.map(flower => {
+                        const qty = selectedFlowers[flower.id] || 0
+                        const isSelected = qty > 0
+                        const name = nameOf(flower)
 
                         return (
                           <div
-                            key={
-                              flower.id
-                            }
-                            className={`group relative bg-flore-card rounded-2xl border-2 transition-all duration-300 overflow-hidden ${isSelected
-                              ? "border-flore-primary shadow-lg"
-                              : "border-flore-border hover:border-flore-primary/50 hover:shadow-md"
-                              }`}
+                            key={flower.id}
+                            className={cn(
+                              "flore-product-card flore-lift group relative overflow-hidden rounded-3xl border",
+                              isSelected
+                                ? "border-flore-primary shadow-luxury"
+                                : "border-flore-border/70"
+                            )}
                           >
-                            <div className="relative h-32 bg-gradient-to-b from-flore-bg to-flore-card overflow-hidden">
+                            <div className="relative h-36 overflow-hidden bg-flore-bg-alt">
                               {flower.image ? (
                                 <Image
-                                  src={
-                                    flower.image
-                                  }
-                                  alt={
-                                    flower.name_ar ||
-                                    flower.name
-                                  }
+                                  src={flower.image}
+                                  alt={name}
                                   fill
-                                  className="object-cover group-hover:scale-110 transition-transform duration-500"
+                                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 400px"
+                                  className="object-cover transition-transform duration-500 ease-flore group-hover:scale-105"
                                 />
                               ) : (
                                 <div className="absolute inset-0 flex items-center justify-center">
-                                  <div
-                                    className="w-16 h-16 rounded-full opacity-30"
+                                  <span
+                                    className="h-16 w-16 rounded-full opacity-30"
                                     style={{
                                       backgroundColor:
                                         flower.color ||
@@ -1586,1009 +2345,502 @@ export default function AtelierPage() {
                               )}
 
                               {isSelected && (
-                                <div className="absolute top-2 left-2 bg-flore-primary text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                                <span className="absolute top-3 start-3 rounded-full bg-flore-primary px-2.5 py-1 text-xs font-bold text-white" dir="ltr">
                                   {qty}
-                                </div>
+                                </span>
                               )}
                             </div>
 
-                            <div className="p-3">
-                              <p className="font-bold text-sm text-flore-text-primary">
-                                {flower.name_ar ||
-                                  flower.name}
-                              </p>
+                            <div className="space-y-3 p-4">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-sm font-bold text-flore-text-primary" dir="auto">
+                                  {name}
+                                </p>
 
-                              <p className="text-flore-primary text-sm font-bold mb-2">
-                                {formatPrice(
-                                  flower.price
-                                )}
-                              </p>
+                                <p className="shrink-0 text-sm font-bold text-flore-primary">
+                                  <span className="flore-price" dir="ltr">{formatPrice(flower.price, "")}</span>
+                                  <span className="text-xs font-medium text-flore-text-secondary"> {t("common.currency")}</span>
+                                </p>
+                              </div>
 
-                              <div className="flex items-center justify-between bg-flore-bg rounded-xl p-1">
+                              <div className="flex items-center justify-between rounded-full border border-flore-border bg-flore-subtle">
                                 <button
-                                  onClick={() =>
-                                    updateFlowerQty(
-                                      flower.id,
-                                      1
-                                    )
-                                  }
-                                  className="bg-flore-primary text-white w-8 h-8 rounded-lg font-bold text-lg hover:brightness-110 transition flex items-center justify-center active:scale-95"
+                                  type="button"
+                                  onClick={() => updateFlowerQty(flower.id, -1)}
+                                  disabled={qty === 0}
+                                  aria-label={t("atelier.qty.decrease", { name })}
+                                  className="flex h-11 w-11 items-center justify-center rounded-full bg-flore-card text-flore-text-secondary transition-colors hover:bg-flore-bg disabled:opacity-40"
                                 >
-                                  +
+                                  <Minus className="h-4 w-4" aria-hidden="true" />
                                 </button>
 
-                                <span
-                                  className={`font-bold text-base px-3 transition-all ${isSelected
-                                    ? "text-flore-primary scale-110"
-                                    : "text-flore-text-secondary"
-                                    }`}
-                                >
+                                <span className="min-w-10 text-center text-sm font-bold tabular-nums text-flore-text-primary" aria-hidden="true">
                                   {qty}
                                 </span>
 
                                 <button
-                                  onClick={() =>
-                                    updateFlowerQty(
-                                      flower.id,
-                                      -1
-                                    )
-                                  }
-                                  disabled={
-                                    qty === 0
-                                  }
-                                  className="bg-flore-card border border-flore-border text-flore-text-secondary w-8 h-8 rounded-lg font-bold text-lg hover:bg-flore-bg transition flex items-center justify-center disabled:opacity-30 active:scale-95"
+                                  type="button"
+                                  onClick={() => updateFlowerQty(flower.id, 1)}
+                                  aria-label={t("atelier.qty.increase", { name })}
+                                  className="flex h-11 w-11 items-center justify-center rounded-full bg-flore-primary text-white transition-colors hover:bg-flore-primary-dark"
                                 >
-                                  −
+                                  <Plus className="h-4 w-4" aria-hidden="true" />
                                 </button>
                               </div>
                             </div>
                           </div>
                         )
-                      }
-                    )}
-                  </div>
+                      })}
+                    </div>
+                  )}
 
-                  {filteredFlowers.length ===
-                    0 && (
-                      <div className="text-center py-12 bg-flore-card rounded-2xl border border-flore-border">
-                        <div className="text-4xl mb-2">
-                          🔍
-                        </div>
+                  {filteredFlowers.length === 0 && flowers.length > 0 && (
+                    <div className="mt-4 rounded-3xl border border-flore-border/70 bg-flore-card p-10 text-center">
+                      <p className="text-flore-text-secondary" dir="auto">
+                        {t("atelier.filter.empty")}
+                      </p>
 
-                        <p className="text-flore-text-secondary">
-                          لا توجد زهور بهذا اللون
-                          حالياً
-                        </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-4"
+                        onClick={() => setColorFilter("all")}
+                      >
+                        {t("atelier.filter.emptyReset")}
+                      </Button>
+                    </div>
+                  )}
+                </section>
+              </Reveal>
+            )}
 
-                        <button
-                          onClick={() =>
-                            setColorFilter(
-                              "all"
-                            )
-                          }
-                          className="text-flore-primary font-bold mt-2 hover:underline"
-                        >
-                          عرض الكل
-                        </button>
-                      </div>
-                    )}
+            {/* ── 2. Greenery ── */}
 
-                  {totalFlowers >
-                    0 && (
-                      <div className="mt-6 flex justify-end">
-                        <button
-                          onClick={() =>
-                            setActiveStep(
-                              "greenery"
-                            )
-                          }
-                          className="bg-flore-primary text-white px-8 py-3 rounded-xl font-bold text-base hover:brightness-110 transition shadow-lg flex items-center gap-2"
-                        >
-                          التالي: الأوراق الخضراء
+            {activeStep === "greenery" && (
+              <Reveal>
+                <section aria-labelledby="atelier-step-greenery">
+                  <SectionHeader
+                    id="atelier-step-greenery"
+                    index={2}
+                    icon={Leaf}
+                    title={t("atelier.step.greenery")}
+                    help={t("atelier.step.greeneryHelp")}
+                    meta={greeneryMeta}
+                  />
 
-                          <svg
-                            className="w-5 h-5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M15 19l-7-7 7-7"
-                            />
-                          </svg>
-                        </button>
-                      </div>
-                    )}
-                </div>
-              )}
-
-            {/* ─────────────────────────────────────── */}
-            {/* GREENERY */}
-            {/* ─────────────────────────────────────── */}
-
-            {activeStep ===
-              "greenery" && (
-                <div className="space-y-4">
-                  <p className="text-sm text-flore-text-secondary mb-3">
-                    اختر الأوراق الخضراء
-                    لتكمل تنسيقك (اختياري)
-                  </p>
-
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                    {greeneries.map(
-                      item => {
-                        const qty =
-                          selectedGreenery[
-                          item.id
-                          ] || 0
+                  {greeneries.length === 0 ? (
+                    <div className="rounded-3xl border border-flore-border/70 bg-flore-card p-10 text-center">
+                      <p className="text-flore-text-secondary" dir="auto">
+                        {t("atelier.emptyData")}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+                      {greeneries.map(item => {
+                        const qty = selectedGreenery[item.id] || 0
+                        const isSelected = qty > 0
+                        const name = nameOf(item)
 
                         return (
                           <div
-                            key={
-                              item.id
-                            }
-                            className={`rounded-2xl border-2 overflow-hidden ${qty > 0
-                              ? "border-flore-primary shadow-lg"
-                              : "border-flore-border"
-                              } bg-flore-card`}
+                            key={item.id}
+                            className={cn(
+                              "flore-product-card flore-lift group relative overflow-hidden rounded-3xl border",
+                              isSelected
+                                ? "border-flore-primary shadow-luxury"
+                                : "border-flore-border/70"
+                            )}
                           >
-                            <div className="relative h-24 bg-flore-bg">
+                            <div className="relative h-24 overflow-hidden bg-flore-bg-alt">
                               {item.image ? (
                                 <Image
-                                  src={
-                                    item.image
-                                  }
-                                  alt={
-                                    item.name_ar ||
-                                    item.name
-                                  }
+                                  src={item.image}
+                                  alt={name}
                                   fill
-                                  className="object-cover"
+                                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 400px"
+                                  className="object-cover transition-transform duration-500 ease-flore group-hover:scale-105"
                                 />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-3xl">
-                                  🌿
+                                <div className="absolute inset-0 flex items-center justify-center text-flore-sage">
+                                  <Leaf className="h-8 w-8" strokeWidth={1.25} aria-hidden="true" />
                                 </div>
+                              )}
+
+                              {isSelected && (
+                                <span className="absolute top-3 start-3 rounded-full bg-flore-primary px-2.5 py-1 text-xs font-bold text-white" dir="ltr">
+                                  {qty}
+                                </span>
                               )}
                             </div>
 
-                            <div className="p-3">
-                              <p className="font-bold text-sm text-flore-text-primary">
-                                {item.name_ar ||
-                                  item.name}
-                              </p>
+                            <div className="space-y-3 p-4">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-sm font-bold text-flore-text-primary" dir="auto">
+                                  {name}
+                                </p>
 
-                              <p className="text-flore-primary text-sm font-bold mb-2">
-                                {formatPrice(
-                                  item.price
-                                )}
-                              </p>
+                                <p className="shrink-0 text-sm font-bold text-flore-primary">
+                                  <span className="flore-price" dir="ltr">{formatPrice(item.price, "")}</span>
+                                  <span className="text-xs font-medium text-flore-text-secondary"> {t("common.currency")}</span>
+                                </p>
+                              </div>
 
-                              <div className="flex items-center justify-between bg-flore-bg rounded-xl p-1">
+                              <div className="flex items-center justify-between rounded-full border border-flore-border bg-flore-subtle">
                                 <button
-                                  onClick={() =>
-                                    updateGreeneryQty(
-                                      item.id,
-                                      1
-                                    )
-                                  }
-                                  className="bg-flore-primary text-white w-8 h-8 rounded-lg font-bold"
+                                  type="button"
+                                  onClick={() => updateGreeneryQty(item.id, -1)}
+                                  disabled={qty === 0}
+                                  aria-label={t("atelier.qty.decrease", { name })}
+                                  className="flex h-11 w-11 items-center justify-center rounded-full bg-flore-card text-flore-text-secondary transition-colors hover:bg-flore-bg disabled:opacity-40"
                                 >
-                                  +
+                                  <Minus className="h-4 w-4" aria-hidden="true" />
                                 </button>
 
-                                <span className="font-bold px-3">
+                                <span className="min-w-10 text-center text-sm font-bold tabular-nums text-flore-text-primary" aria-hidden="true">
                                   {qty}
                                 </span>
 
                                 <button
-                                  onClick={() =>
-                                    updateGreeneryQty(
-                                      item.id,
-                                      -1
-                                    )
-                                  }
-                                  disabled={
-                                    qty ===
-                                    0
-                                  }
-                                  className="bg-flore-card border border-flore-border w-8 h-8 rounded-lg font-bold disabled:opacity-30"
+                                  type="button"
+                                  onClick={() => updateGreeneryQty(item.id, 1)}
+                                  aria-label={t("atelier.qty.increase", { name })}
+                                  className="flex h-11 w-11 items-center justify-center rounded-full bg-flore-primary text-white transition-colors hover:bg-flore-primary-dark"
                                 >
-                                  −
+                                  <Plus className="h-4 w-4" aria-hidden="true" />
                                 </button>
                               </div>
                             </div>
                           </div>
                         )
-                      }
-                    )}
-                  </div>
+                      })}
+                    </div>
+                  )}
+                </section>
+              </Reveal>
+            )}
 
-                  <div className="flex justify-between items-center mt-4">
-                    <button
-                      onClick={() =>
-                        setActiveStep(
-                          "flowers"
-                        )
-                      }
-                      className="text-flore-text-secondary font-bold hover:text-flore-primary transition flex items-center gap-1"
-                    >
-                      <svg
-                        className="w-4 h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 5l7 7-7 7"
-                        />
-                      </svg>
+            {/* ── 3. Container ── */}
 
-                      السابق
-                    </button>
+            {activeStep === "container" && (
+              <Reveal>
+                <section aria-labelledby="atelier-step-container">
+                  <SectionHeader
+                    id="atelier-step-container"
+                    index={3}
+                    icon={Gift}
+                    title={t("atelier.step.container")}
+                    help={t("atelier.step.containerHelp")}
+                  />
 
-                    <button
-                      onClick={() =>
-                        setActiveStep(
-                          "container"
-                        )
-                      }
-                      className="bg-flore-primary text-white px-6 py-2.5 rounded-xl font-bold hover:brightness-110 transition shadow-md"
-                    >
-                      التالي
-                    </button>
-                  </div>
-                </div>
-              )}
-
-            {/* ─────────────────────────────────────── */}
-            {/* CONTAINER */}
-            {/* ─────────────────────────────────────── */}
-
-            {activeStep ===
-              "container" && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {containers.map(
-                      container => {
+                  {containers.length === 0 ? (
+                    <div className="rounded-3xl border border-flore-border/70 bg-flore-card p-10 text-center">
+                      <p className="text-flore-text-secondary" dir="auto">
+                        {t("atelier.emptyData")}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                      {containers.map(container => {
                         const isSelected =
-                          selectedContainer ===
-                          container.id
+                          selectedContainer === container.id
+                        const Icon =
+                          CONTAINER_ICONS[
+                          container.container_type
+                          ]
+                        const name = containerLabelOf(container)
 
                         return (
                           <button
-                            key={
-                              container.id
-                            }
-                            onClick={() =>
-                              handleContainerSelect(
-                                container.id
-                              )
-                            }
-                            className={`group relative rounded-2xl border-2 p-4 transition-all duration-300 text-center ${isSelected
-                              ? "border-flore-primary bg-flore-primary/5 shadow-lg"
-                              : "border-flore-border bg-flore-card hover:border-flore-primary/50 hover:shadow-md"
-                              }`}
+                            key={container.id}
+                            type="button"
+                            onClick={() => handleContainerSelect(container.id)}
+                            aria-pressed={isSelected}
+                            className={cn(
+                              "flore-lift rounded-3xl border p-5 text-center",
+                              isSelected
+                                ? "border-flore-primary bg-flore-primary/5 shadow-luxury-soft"
+                                : "border-flore-border/70 bg-flore-card hover:border-flore-primary/50"
+                            )}
                           >
-                            <div className="relative w-16 h-16 mx-auto mb-2 rounded-xl overflow-hidden bg-flore-bg flex items-center justify-center">
+                            <span className="relative mx-auto mb-3 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-flore-subtle">
                               {container.image ? (
                                 <Image
-                                  src={
-                                    container.image
-                                  }
+                                  src={container.image}
                                   alt=""
                                   fill
+                                  sizes="64px"
                                   className="object-cover"
                                 />
                               ) : (
-                                <span className="text-flore-primary">
-                                  {(() => {
-                                    const Icon =
-                                      CONTAINER_ICONS[
-                                      container
-                                        .container_type
-                                      ]
-                                    return (
-                                      <Icon className="h-8 w-8" strokeWidth={1.25} />
-                                    )
-                                  })()}
-                                </span>
+                                <Icon className="h-7 w-7 text-flore-primary" strokeWidth={1.25} aria-hidden="true" />
                               )}
 
                               {isSelected && (
-                                <div className="absolute inset-0 bg-flore-primary/20 flex items-center justify-center">
-                                  <svg
-                                    className="w-6 h-6 text-flore-primary"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      strokeWidth={
-                                        3
-                                      }
-                                      d="M5 13l4 4L19 7"
-                                    />
-                                  </svg>
-                                </div>
+                                <span className="absolute inset-0 flex items-center justify-center bg-flore-primary/30">
+                                  <Check className="h-6 w-6 text-white" aria-hidden="true" />
+                                </span>
                               )}
-                            </div>
+                            </span>
 
-                            <p className="font-bold text-sm text-flore-text-primary">
-                              {container.name_ar ||
-                                CONTAINER_LABELS[
-                                container
-                                  .container_type
-                                ]}
+                            <p className="text-sm font-bold text-flore-text-primary" dir="auto">
+                              {name}
                             </p>
 
-                            <p className="text-xs mt-1">
-                              {container.price >
-                                0 ? (
-                                <span className="text-flore-primary font-bold">
-                                  +
-                                  {formatPrice(
-                                    container.price
-                                  )}
+                            <p className="mt-1 text-xs">
+                              {container.price > 0 ? (
+                                <span className="font-bold text-flore-primary">
+                                  + <span className="flore-price" dir="ltr">{formatPrice(container.price, "")}</span>{" "}
+                                  {t("common.currency")}
                                 </span>
                               ) : (
-                                <span className="text-green-600 font-bold">
-                                  مجاني
+                                <span className="font-bold text-flore-success" dir="auto">
+                                  {t("atelier.container.free")}
                                 </span>
                               )}
                             </p>
                           </button>
                         )
-                      }
-                    )}
-                  </div>
+                      })}
+                    </div>
+                  )}
+                </section>
+              </Reveal>
+            )}
 
-                  <div className="flex justify-between items-center mt-4">
-                    <button
-                      onClick={() =>
-                        setActiveStep(
-                          "greenery"
-                        )
-                      }
-                      className="text-flore-text-secondary font-bold hover:text-flore-primary transition flex items-center gap-1"
-                    >
-                      <svg
-                        className="w-4 h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 5l7 7-7 7"
-                        />
-                      </svg>
+            {/* ── 4. Size ── */}
 
-                      السابق
-                    </button>
+            {activeStep === "size" && (
+              <Reveal>
+                <section aria-labelledby="atelier-step-size">
+                  <SectionHeader
+                    id="atelier-step-size"
+                    index={4}
+                    icon={ShoppingBag}
+                    title={t("atelier.step.size")}
+                    help={t("atelier.step.sizeHelp")}
+                  />
 
-                    <button
-                      onClick={() =>
-                        setActiveStep(
-                          "size"
-                        )
-                      }
-                      className="bg-flore-primary text-white px-6 py-2.5 rounded-xl font-bold hover:brightness-110 transition shadow-md"
-                    >
-                      التالي
-                    </button>
-                  </div>
-                </div>
-              )}
-
-            {/* ─────────────────────────────────────── */}
-            {/* SIZE */}
-            {/* ─────────────────────────────────────── */}
-
-            {activeStep ===
-              "size" && (
-                <div className="space-y-4">
-                  {bouquetSizes.length ===
-                    0 ? (
-                    <div className="bg-flore-card border border-flore-border rounded-2xl p-6 text-center">
-                      <p className="text-flore-text-secondary">
-                        لا توجد أحجام متاحة
-                        حالياً.
+                  {bouquetSizes.length === 0 ? (
+                    <div className="rounded-3xl border border-flore-border/70 bg-flore-card p-10 text-center">
+                      <p className="text-flore-text-secondary" dir="auto">
+                        {t("atelier.size.empty")}
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {bouquetSizes.map(
-                        size => {
-                          const isSelected =
-                            selectedSize ===
-                            size.key
+                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                      {bouquetSizes.map(size => {
+                        const isSelected = selectedSize === size.key
 
-                          return (
-                            <button
-                              key={
-                                size.id
-                              }
-                              onClick={() =>
-                                handleSizeSelect(
-                                  size.key
-                                )
-                              }
-                              className={`text-right rounded-2xl border-2 p-4 transition-all ${isSelected
-                                ? "border-flore-primary bg-flore-primary/5 shadow-lg"
-                                : "border-flore-border bg-flore-card hover:border-flore-primary/50"
-                                }`}
-                            >
-                              <p className="font-bold text-flore-text-primary mb-1">
-                                {
-                                  size.label_ar
-                                }
+                        return (
+                          <button
+                            key={size.id}
+                            type="button"
+                            onClick={() => handleSizeSelect(size.key)}
+                            aria-pressed={isSelected}
+                            className={cn(
+                              "flore-lift rounded-3xl border p-5 text-start",
+                              isSelected
+                                ? "border-flore-primary bg-flore-primary/5 shadow-luxury-soft"
+                                : "border-flore-border/70 bg-flore-card hover:border-flore-primary/50"
+                            )}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-amiri text-lg font-bold text-flore-text-primary" dir="auto">
+                                {sizeLabelOf(size)}
                               </p>
 
-                              <p className="text-sm text-flore-text-secondary mb-2">
-                                {
-                                  size.desc_ar
-                                }
-                              </p>
+                              {isSelected && (
+                                <Check className="h-5 w-5 shrink-0 text-flore-primary" aria-hidden="true" />
+                              )}
+                            </div>
 
-                              {size.price_multiplier >
-                                1 && (
-                                  <span className="text-flore-primary text-xs font-bold">
-                                    ×
-                                    {
-                                      size.price_multiplier
-                                    }
-                                  </span>
-                                )}
-                            </button>
-                          )
-                        }
-                      )}
+                            <p className="mt-1 text-xs text-flore-text-secondary" dir="auto">
+                              {sizeDescOf(size)}
+                            </p>
+
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              <span className="rounded-full bg-flore-subtle px-2.5 py-1 text-[11px] font-bold text-flore-primary" dir="auto">
+                                {t("atelier.size.stems", { count: size.stem_count })}
+                              </span>
+
+                              {size.price_multiplier !== 1 && (
+                                <span className="rounded-full bg-flore-gold/15 px-2.5 py-1 text-[11px] font-bold text-flore-gold-ink" dir="auto">
+                                  {t("atelier.size.multiplier", { value: size.price_multiplier })}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        )
+                      })}
                     </div>
                   )}
+                </section>
+              </Reveal>
+            )}
 
-                  <div className="flex justify-between items-center mt-4">
-                    <button
-                      onClick={() =>
-                        setActiveStep(
-                          "container"
-                        )
-                      }
-                      className="text-flore-text-secondary font-bold hover:text-flore-primary transition flex items-center gap-1"
+            {/* ── 5. Message ── */}
+
+            {activeStep === "message" && (
+              <Reveal>
+                <section aria-labelledby="atelier-step-message">
+                  <SectionHeader
+                    id="atelier-step-message"
+                    index={5}
+                    icon={Heart}
+                    title={t("atelier.step.message")}
+                    help={t("atelier.step.messageHelp")}
+                  />
+
+                  <div className="rounded-3xl border border-flore-border/70 bg-flore-card p-5 shadow-luxury-soft md:p-6">
+                    <label
+                      htmlFor="atelier-gift-message"
+                      className="mb-2 block text-sm font-bold text-flore-text-primary"
+                      dir="auto"
                     >
-                      <svg
-                        className="w-4 h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 5l7-7 7 7"
-                        />
-                      </svg>
-
-                      السابق
-                    </button>
-
-                    <button
-                      onClick={() =>
-                        setActiveStep(
-                          "message"
-                        )
-                      }
-                      className="bg-flore-primary text-white px-6 py-2.5 rounded-xl font-bold hover:brightness-110 transition shadow-md"
-                    >
-                      التالي
-                    </button>
-                  </div>
-                </div>
-              )}
-
-            {/* ─────────────────────────────────────── */}
-            {/* MESSAGE */}
-            {/* ─────────────────────────────────────── */}
-
-            {activeStep ===
-              "message" && (
-                <div>
-                  <div className="bg-flore-card rounded-2xl border border-flore-border p-6">
-                    <h3 className="font-bold text-flore-text-primary mb-4 flex items-center gap-2">
-                      <span>💌</span>
-                      رسالة الإهداء
-                    </h3>
+                      {t("atelier.message.label")}
+                    </label>
 
                     <textarea
-                      value={
-                        giftMessage
-                      }
+                      id="atelier-gift-message"
+                      value={giftMessage}
                       onChange={e =>
                         setGiftMessage(
-                          e.target
-                            .value
+                          e.target.value
                         )
                       }
-                      placeholder="اكتب رسالتك الخاصة هنا..."
-                      rows={5}
+                      placeholder={t("atelier.message.placeholder")}
+                      rows={4}
                       maxLength={200}
-                      className="w-full rounded-xl border-2 border-flore-border bg-flore-bg p-4 text-flore-text-primary placeholder:text-flore-text-secondary focus:border-flore-primary focus:outline-none resize-none transition-colors text-base leading-relaxed"
+                      aria-describedby="atelier-gift-counter"
+                      dir="auto"
+                      className="w-full resize-none rounded-2xl border border-flore-border bg-flore-bg p-4 text-base leading-relaxed text-flore-text-primary placeholder:text-flore-text-secondary focus:border-flore-primary focus:outline-none"
                     />
 
-                    <div className="flex justify-between items-center mt-2 gap-3">
-                      <span className="text-xs text-flore-text-secondary">
-                        {
-                          giftMessage.length
-                        }
-                        /200
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                      <span
+                        id="atelier-gift-counter"
+                        className="text-xs tabular-nums text-flore-text-secondary"
+                        dir="ltr"
+                      >
+                        {t("atelier.message.counter", { count: giftMessage.length })}
                       </span>
 
-                      <div className="flex gap-2 flex-wrap justify-end">
-                        {[
-                          "كل عام وأنت بخير 🎉",
-                          "أحبك 💕",
-                          "شكراً لك 🌸",
-                          "بالتوفيق ✨",
-                        ].map(
-                          quick => (
-                            <button
-                              key={
-                                quick
-                              }
-                              onClick={() =>
-                                setGiftMessage(
-                                  quick
-                                )
-                              }
-                              className="text-xs bg-flore-bg border border-flore-border rounded-lg px-3 py-1 text-flore-text-secondary hover:border-flore-primary hover:text-flore-primary transition"
-                            >
-                              {quick}
-                            </button>
-                          )
-                        )}
+                      <div className="flex flex-wrap gap-2">
+                        {QUICK_MESSAGE_KEYS.map(key => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setGiftMessage(t(key))}
+                            className="flex min-h-11 items-center rounded-full border border-flore-border bg-flore-bg px-4 text-xs text-flore-text-secondary transition-colors hover:border-flore-primary hover:text-flore-primary"
+                            dir="auto"
+                          >
+                            {t(key)}
+                          </button>
+                        ))}
                       </div>
                     </div>
                   </div>
+                </section>
 
-                  <div className="flex justify-between items-center mt-6">
-                    <button
-                      onClick={() =>
-                        setActiveStep(
-                          "size"
-                        )
-                      }
-                      className="text-flore-text-secondary font-bold hover:text-flore-primary transition flex items-center gap-1"
-                    >
-                      <svg
-                        className="w-4 h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 5l7 7-7 7"
-                        />
-                      </svg>
+                {/* The full summary finishes the mobile journey right
+                    before the sticky bar's primary action. */}
+                <div className="md:hidden">{renderSummaryCard("mobile")}</div>
+              </Reveal>
+            )}
 
-                      السابق
-                    </button>
-                  </div>
-                </div>
+            {/* ── Desktop in-flow navigation ── */}
+
+            <div className="hidden items-center justify-between gap-3 pt-2 md:flex">
+              {stepIndex > 0 ? (
+                <Button variant="outline" onClick={prevStep}>
+                  {backIcon}
+                  {t("atelier.back")}
+                </Button>
+              ) : (
+                <span aria-hidden="true" />
               )}
+
+              {!isLastStep && (
+                <Button variant="primary" onClick={nextStep}>
+                  {t("atelier.next")}
+                  {nextIcon}
+                </Button>
+              )}
+            </div>
           </div>
 
           {/* ─────────────────────────────────────────────── */}
-          {/* PREVIEW SIDEBAR */}
+          {/* Persistent summary (md and up; sticky on lg) */}
           {/* ─────────────────────────────────────────────── */}
 
-          <div className="lg:col-span-2">
-            <div className="sticky top-6 space-y-4">
-
-              <div
-                className="bg-flore-card rounded-3xl p-6 border border-flore-border shadow-luxury relative overflow-hidden"
-                onMouseEnter={() =>
-                  setPreviewHovered(
-                    true
-                  )
-                }
-                onMouseLeave={() =>
-                  setPreviewHovered(
-                    false
-                  )
-                }
-              >
-                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-flore-primary/10 to-transparent rounded-bl-full" />
-
-                <h3 className="font-amiri text-xl font-bold text-flore-text-primary mb-4 text-center relative z-10">
-                  معاينة الباقة
-                </h3>
-
-                <div className="relative mx-auto w-full max-w-[280px] aspect-[3/4] mb-4 rounded-2xl overflow-hidden bg-flore-bg/50 flex items-center justify-center">
-
-                  {/* AI CTA */}
-                  {totalFlowers >
-                    0 &&
-                    !aiImageUrl &&
-                    !isGeneratingAi && (
-                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-flore-bg/80 backdrop-blur-sm p-4 text-center">
-                        <div className="text-3xl mb-2">
-                          🪄
-                        </div>
-
-                        <p className="text-flore-text-primary font-bold text-sm mb-3">
-                          هل تريد رؤية شكل
-                          باقتك فعلياً؟
-                        </p>
-
-                        <button
-                          onClick={
-                            handleGenerateAiPreview
-                          }
-                          disabled={
-                            aiRemaining ===
-                            0
-                          }
-                          className="bg-flore-primary text-white px-4 py-2 rounded-xl font-bold text-sm hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          توليد معاينة واقعية
-                          (AI) 📸
-                        </button>
-
-                        <span className="text-xs text-flore-text-secondary mt-2">
-                          {aiRemaining ===
-                            null
-                            ? "حتى 5 محاولات يومياً"
-                            : aiRemaining >
-                              0
-                              ? `محاولات متبقية: ${aiRemaining}`
-                              : "انتهت محاولاتك لهذا اليوم"}
-                        </span>
-                      </div>
-                    )}
-
-                  {/* AI Loading */}
-                  {isGeneratingAi && (
-                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-flore-bg/90 backdrop-blur-sm">
-                      <div className="w-12 h-12 rounded-full border-4 border-flore-primary/20 border-t-flore-primary animate-spin mb-3" />
-
-                      <p className="text-flore-text-primary font-bold text-sm text-center px-4">
-                        جاري تصميم باقتك
-                        بالذكاء الاصطناعي...
-                      </p>
-
-                      <p className="text-flore-text-secondary text-xs mt-1">
-                        قد يستغرق ذلك
-                        15 ثانية
-                      </p>
-                    </div>
-                  )}
-
-                  {/* AI Image */}
-                  {aiImageUrl ? (
-                    <Image
-                      src={
-                        aiImageUrl
-                      }
-                      alt="معاينة الباقة بالذكاء الاصطناعي"
-                      fill
-                      className="object-cover transition-transform duration-700 hover:scale-105"
-                    />
-                  ) : (
-                    !isGeneratingAi && (
-                      <>
-                        {/* Container */}
-                        <div
-                          className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[70%] h-[55%] rounded-t-[40%] transition-all duration-500"
-                          style={{
-                            backgroundColor:
-                              "var(--flore-gold)",
-                            backgroundImage:
-                              selectedContainerObj?.image
-                                ? `url(${selectedContainerObj.image})`
-                                : undefined,
-                            backgroundSize:
-                              "cover",
-                            opacity:
-                              0.85,
-                            boxShadow:
-                              "0 8px 32px rgba(0,0,0,0.1)",
-                          }}
-                        />
-
-                        {/* Flowers */}
-                        <div className="absolute top-[10%] left-1/2 -translate-x-1/2 w-[85%] h-[55%] z-10">
-                          {bouquetPreviewItems.length ===
-                            0 ? (
-                            <div className="h-full flex items-center justify-center">
-                              <div className="text-center">
-                                <div className="text-4xl mb-2 opacity-30">
-                                  🌸
-                                </div>
-
-                                <p className="text-flore-text-secondary text-sm">
-                                  اختر زهوراً
-                                  لتظهر هنا
-                                </p>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="relative w-full h-full">
-                              {bouquetPreviewItems.map(
-                                (
-                                  item,
-                                  i
-                                ) => {
-                                  const position =
-                                    PREVIEW_POSITIONS[
-                                    i %
-                                    PREVIEW_POSITIONS.length
-                                    ]
-
-                                  const scale =
-                                    previewHovered
-                                      ? position.scale *
-                                      1.1
-                                      : position.scale
-
-                                  return (
-                                    <div
-                                      key={
-                                        item.id
-                                      }
-                                      className="absolute transition-all duration-500 ease-out"
-                                      style={{
-                                        left: `${position.x}%`,
-                                        top: `${position.y}px`,
-                                        transform: `translate(-50%, 0) rotate(${position.rotation}deg) scale(${scale})`,
-                                        zIndex:
-                                          10 +
-                                          i,
-                                      }}
-                                    >
-                                      {item.image ? (
-                                        <div
-                                          className="rounded-full overflow-hidden border-2 border-white shadow-md"
-                                          style={{
-                                            width:
-                                              item.size,
-                                            height:
-                                              item.size,
-                                          }}
-                                        >
-                                          <Image
-                                            src={
-                                              item.image
-                                            }
-                                            alt=""
-                                            width={
-                                              item.size
-                                            }
-                                            height={
-                                              item.size
-                                            }
-                                            className="object-cover"
-                                          />
-                                        </div>
-                                      ) : (
-                                        <div
-                                          className="rounded-full border-2 border-white shadow-md"
-                                          style={{
-                                            width:
-                                              item.size,
-                                            height:
-                                              item.size,
-                                            backgroundColor:
-                                              item.color,
-                                          }}
-                                        />
-                                      )}
-                                    </div>
-                                  )
-                                }
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </>
-                    )
-                  )}
-                </div>
-
-                {/* Regenerate */}
-                {aiImageUrl && (
-                  <button
-                    onClick={
-                      handleGenerateAiPreview
-                    }
-                    disabled={
-                      aiRemaining ===
-                      0 ||
-                      isGeneratingAi
-                    }
-                    className="w-full mb-3 text-sm text-flore-primary bg-flore-primary/10 py-2 rounded-lg font-bold hover:bg-flore-primary/20 transition disabled:opacity-50"
-                  >
-                    {aiRemaining ===
-                      0
-                      ? "انتهت المحاولات"
-                      : "🔁 إعادة التوليد"}
-                  </button>
-                )}
-
-                {/* Message Preview */}
-                {giftMessage && (
-                  <div className="bg-flore-bg rounded-xl p-3 mb-4 border border-flore-border">
-                    <p className="text-flore-text-secondary text-sm italic leading-relaxed text-center font-amiri">
-                      &quot;
-                      {
-                        giftMessage
-                      }
-                      &quot;
-                    </p>
-                  </div>
-                )}
-
-                {/* Price Breakdown */}
-                <div className="space-y-2 text-sm mb-4">
-                  {totalFlowers >
-                    0 && (
-                      <div className="flex justify-between items-center py-1">
-                        <span className="text-flore-text-secondary">
-                          الزهور (
-                          {
-                            totalFlowers
-                          }
-                          )
-                        </span>
-
-                        <span className="font-bold text-flore-text-primary">
-                          {formatPrice(
-                            flowersTotalPrice *
-                            sizeMultiplier
-                          )}
-                        </span>
-                      </div>
-                    )}
-
-                  {Object.keys(
-                    selectedGreenery
-                  ).length > 0 && (
-                      <div className="flex justify-between items-center py-1">
-                        <span className="text-flore-text-secondary">
-                          الأوراق الخضراء
-                        </span>
-
-                        <span className="font-bold text-flore-text-primary">
-                          {formatPrice(
-                            greeneryTotalPrice
-                          )}
-                        </span>
-                      </div>
-                    )}
-
-                  {selectedContainerObj && (
-                    <div className="flex justify-between items-center py-1">
-                      <span className="text-flore-text-secondary">
-                        {
-                          selectedContainerObj.name_ar
-                        }
-                      </span>
-
-                      <span className="font-bold text-flore-text-primary">
-                        {formatPrice(
-                          selectedContainerObj.price
-                        )}
-                      </span>
-                    </div>
-                  )}
-
-                  {sizeMultiplier >
-                    1 && (
-                      <div className="flex justify-between items-center py-1">
-                        <span className="text-flore-text-secondary">
-                          حجم{" "}
-                          {
-                            selectedSizeObj?.label_ar
-                          }
-                        </span>
-
-                        <span className="font-bold text-flore-primary">
-                          ×
-                          {
-                            sizeMultiplier
-                          }
-                        </span>
-                      </div>
-                    )}
-                </div>
-
-                {/* Total */}
-                <div className="border-t-2 border-dashed border-flore-border pt-3 mb-4">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-flore-text-primary text-base">
-                      الإجمالي
-                    </span>
-
-                    <span className="font-amiri text-3xl font-bold text-flore-primary">
-                      {formatPrice(
-                        totalPrice
-                      )}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Add To Cart */}
-                <button
-                  onClick={
-                    handleAddToCart
-                  }
-                  disabled={
-                    totalFlowers ===
-                    0 ||
-                    added
-                  }
-                  className={`w-full py-3.5 rounded-xl font-bold text-base transition-all duration-300 flex items-center justify-center gap-2 ${added
-                    ? "bg-green-500 text-white"
-                    : totalFlowers ===
-                      0
-                      ? "bg-flore-border text-flore-text-secondary cursor-not-allowed"
-                      : "bg-flore-primary text-white hover:brightness-110 shadow-lg active:scale-[0.98]"
-                    }`}
-                >
-                  {added ? (
-                    <>
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={
-                            2.5
-                          }
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-
-                      تمت الإضافة لهديتك
-                      🌸
-                    </>
-                  ) : (
-                    "أضف لهديتك"
-                  )}
-                </button>
-
-                {/* Reset */}
-                {totalFlowers >
-                  0 && (
-                    <button
-                      onClick={
-                        clearAll
-                      }
-                      className="w-full mt-2 text-flore-text-secondary text-sm hover:text-red-400 transition py-1"
-                    >
-                      إعادة التصميم من
-                      البداية
-                    </button>
-                  )}
-              </div>
+          <aside className="hidden md:block lg:col-span-2">
+            <div className="lg:sticky lg:top-24">
+              {renderSummaryCard("desktop")}
             </div>
+          </aside>
+        </div>
+      </div>
+
+      {/* ─────────────────────────────────────────────── */}
+      {/* Mobile sticky summary — sits above the bottom nav */}
+      {/* ─────────────────────────────────────────────── */}
+
+      <div
+        className="fixed inset-x-0 z-40 md:hidden"
+        style={{
+          bottom: "calc(env(safe-area-inset-bottom, 0px) + 68px)",
+        }}
+      >
+        <div className="border-t border-flore-border bg-flore-bg/95 px-4 py-3 shadow-luxury-soft backdrop-blur-xl">
+          <div className="mx-auto flex max-w-lg items-center gap-3">
+            {stepIndex > 0 && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("atelier.back")}
+                onClick={prevStep}
+              >
+                {backIcon}
+              </Button>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[11px] text-flore-text-secondary" dir="auto">
+                {t("atelier.summary.estimated")}
+              </p>
+
+              <p className="font-amiri text-xl font-bold leading-tight text-flore-primary">
+                <span className="flore-price" dir="ltr">
+                  {formatPrice(totalPrice, "")}
+                </span>
+                <span className="text-xs"> {t("common.currency")}</span>
+              </p>
+            </div>
+
+            {isLastStep ? (
+              <Button
+                variant="gold"
+                className="min-h-[48px] px-6"
+                onClick={handleAddToCart}
+                disabled={totalFlowers === 0 || added}
+              >
+                {added ? (
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                )}
+                {added ? t("atelier.added") : t("atelier.add")}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                className="min-h-[48px] px-6"
+                onClick={nextStep}
+              >
+                {t("atelier.next")}
+                {nextIcon}
+              </Button>
+            )}
           </div>
         </div>
       </div>
