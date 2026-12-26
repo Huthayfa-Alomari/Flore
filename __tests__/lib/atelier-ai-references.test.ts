@@ -48,7 +48,6 @@ describe('selectAtelierReferences', () => {
         { url: 'http://images.unsplash.com/rose.jpg', label: 'Insecure', purpose: 'flower' },
         { url: 'https://attacker.example/rose.jpg', label: 'Untrusted', purpose: 'flower' },
         { url: 'https://images.unsplash.com/real.jpg', label: 'Trusted', purpose: 'flower' },
-        { url: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/rose.jpg', label: 'Existing FLORÉ image CDN', purpose: 'flower' },
       ],
       greenery: [],
       container: null,
@@ -61,6 +60,21 @@ describe('selectAtelierReferences', () => {
         purpose: 'flower',
       },
     ])
+  })
+
+  it('accepts the existing FLORÉ flower image CDN', () => {
+    const references = selectAtelierReferences({
+      flowers: [{
+        url: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/rose.jpg',
+        label: 'Red rose',
+        purpose: 'flower',
+      }],
+      greenery: [],
+      container: null,
+    }, allowedHosts)
+
+    expect(references).toHaveLength(1)
+    expect(references[0].url).toContain('z-cdn.chatglm.cn')
   })
 
   it('deduplicates the same URL across ingredient categories', () => {
