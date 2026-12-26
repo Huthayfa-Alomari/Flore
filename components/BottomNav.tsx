@@ -5,13 +5,17 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Home, Search, Sparkles, ShoppingBag, User } from 'lucide-react'
 import { useCart } from '@/lib/store/cart-store'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import type { LucideIcon } from 'lucide-react'
 
-const navItems = [
-  { href: '/', label: 'الرئيسية', icon: Home },
-  { href: '/catalog', label: 'استكشف', icon: Search },
-  { href: '/atelier', label: 'صمم', icon: Sparkles },
-  { href: '/cart', label: 'السلة', icon: ShoppingBag },
-  { href: '/profile', label: 'حسابي', icon: User },
+type NavItem = { href: string; labelKey: 'nav.home' | 'nav.explore' | 'nav.design' | 'nav.cart' | 'nav.account'; icon: LucideIcon }
+
+const navItems: NavItem[] = [
+  { href: '/', labelKey: 'nav.home', icon: Home },
+  { href: '/catalog', labelKey: 'nav.explore', icon: Search },
+  { href: '/atelier', labelKey: 'nav.design', icon: Sparkles },
+  { href: '/cart', labelKey: 'nav.cart', icon: ShoppingBag },
+  { href: '/profile', labelKey: 'nav.account', icon: User },
 ]
 
 /**
@@ -23,6 +27,7 @@ const navItems = [
 export function BottomNav() {
   const pathname = usePathname()
   const [mounted, setMounted] = useState(false)
+  const { t } = useLanguage()
 
   // نقرأ الـ Store كاملاً بدون استدعاء getCount مباشرة لمنع انهيار الخادم
   const cartStore = useCart()
@@ -42,7 +47,7 @@ export function BottomNav() {
         border-t border-flore-border
         safe-area-pb
       "
-      aria-label="التنقل السريع"
+      aria-label={t('nav.quick')}
     >
       <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto px-2">
         {navItems.map((item) => {
@@ -53,7 +58,7 @@ export function BottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              aria-label={item.label}
+              aria-label={t(item.labelKey)}
               aria-current={isActive ? 'page' : undefined}
               className="relative flex flex-col items-center justify-center gap-1 w-16 h-full cursor-pointer"
             >
@@ -91,7 +96,7 @@ export function BottomNav() {
                   ${isActive ? 'text-flore-primary font-medium' : 'text-flore-text-secondary'}
                 `}
               >
-                {item.label}
+                {t(item.labelKey)}
               </span>
             </Link>
           );

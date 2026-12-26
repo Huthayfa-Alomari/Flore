@@ -8,6 +8,8 @@ import { Menu, X, ShoppingBag, User } from 'lucide-react'
 import { useCart } from '@/lib/store/cart-store'
 import { ThemeSwitch } from '@/components/ThemeSwitch'
 import { DeliveryCitySelector } from '@/components/DeliveryCitySelector'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
 
 /* One hit-area class for every icon control in the bar: 44px minimum. */
 const ICON_CONTROL =
@@ -18,6 +20,7 @@ export function Navbar() {
   const [mounted, setMounted] = useState(false)
   const pathname = usePathname()
   const { getCount } = useCart()
+  const { t } = useLanguage()
 
   useEffect(() => {
     setMounted(true)
@@ -41,11 +44,11 @@ export function Navbar() {
   const count = mounted ? getCount() : 0
 
   const links = [
-    { href: '/', label: 'الرئيسية' },
-    { href: '/catalog', label: 'المجموعة' },
-    { href: '/accessories', label: 'الإكسسوارات' },
-    { href: '/plants', label: 'النباتات' },
-    { href: '/atelier', label: 'الأتيليه' },
+    { href: '/', label: t('nav.home') },
+    { href: '/catalog', label: t('nav.catalog') },
+    { href: '/accessories', label: t('nav.accessories') },
+    { href: '/plants', label: t('nav.plants') },
+    { href: '/atelier', label: t('nav.atelier') },
   ]
 
   return (
@@ -54,7 +57,7 @@ export function Navbar() {
         <div className="flex items-center justify-between h-16">
 
           {/* الشعار */}
-          <Link href="/" className="flex items-baseline gap-2 group shrink-0" aria-label="فلوري — الرئيسية">
+          <Link href="/" className="flex items-baseline gap-2 group shrink-0" aria-label={t('brand.home')}>
             <span className="font-display italic text-2xl font-semibold tracking-wide text-flore-text-primary">
               Floré
             </span>
@@ -98,11 +101,12 @@ export function Navbar() {
           <div className="flex items-center gap-1">
 
             <ThemeSwitch />
+            <LanguageSwitch />
 
             {/* السلة */}
             <Link
               href="/cart"
-              aria-label={`السلة (${count} عنصر)`}
+              aria-label={t('nav.cartWithCount', { count })}
               className={`${ICON_CONTROL} relative`}
             >
               <ShoppingBag className="h-[18px] w-[18px]" />
@@ -116,7 +120,7 @@ export function Navbar() {
             {/* الحساب */}
             <Link
               href="/profile"
-              aria-label="حسابي"
+              aria-label={t('nav.account')}
               className={ICON_CONTROL}
             >
               <User className="h-[18px] w-[18px]" />
@@ -126,7 +130,7 @@ export function Navbar() {
             <button
               onClick={() => setIsOpen(!isOpen)}
               className={`md:hidden ${ICON_CONTROL} border-flore-border bg-flore-card text-flore-text-primary`}
-              aria-label={isOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
+              aria-label={isOpen ? t('nav.menu.close') : t('nav.menu.open')}
               aria-expanded={isOpen}
               aria-controls="flore-mobile-menu"
             >
