@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import sharp from 'sharp'
 import { selectAtelierReferences, type AtelierReference } from '@/lib/atelier/ai-references'
+import { generateWithFlux2 } from '@/lib/atelier/flux2'
 
 export const maxDuration = 60
 
@@ -154,7 +155,7 @@ async function generateWithOpenRouter(
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey || apiKey.includes('...')) return null
   const content: Array<Record<string, unknown>> = [{ type: 'text', text: prompt }]
-  for (const reference of references.slice(0, 3)) {
+  for (const reference of references.slice(0, 8)) {
     content.push({
       type: 'text',
       text: `REFERENCE CATEGORY: ${reference.purpose}. Selected item: ${reference.label}. Match this item's appearance only.`,
@@ -201,54 +202,6 @@ async function generateWithOpenRouter(
   }
 }
 
-async function generateWithPollinations(
-  prompt: string,
-  references: AtelierReference[],
-  timeoutMs: number
-): Promise<Buffer> {
-  const seed = Math.floor(Math.random() * 1_000_000)
-  const referenceUrls = references.slice(0, 3).map((reference) => reference.url)
-  const model = referenceUrls.length > 0 ? 'gptimage' : 'flux'
-  const imageQuery = referenceUrls.length
-    ? `&image=${referenceUrls.map(encodeURIComponent).join(',')}`
-    : ''
-  const referer = (() => {
-    try {
-      return new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://flore.jo').origin
-    } catch {
-      return 'https://flore.jo'
-    }
-  })()
-  const url =
-    `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 1_600))}/?model=${model}` +
-    `${imageQuery}&width=1024&height=1024&seed=${seed}` +
-    '&nologo=true&enhance=true&referer=flore-atelier'
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        Accept: 'image/*',
-        Referer: referer,
-        'User-Agent': 'FLORE-Atelier/1.0',
-      },
-    })
-    const contentType = response.headers.get('content-type') || ''
-    if (!response.ok || !contentType.startsWith('image/')) {
-      throw new Error(`Image fallback failed with status ${response.status}`)
-    }
-    const length = Number(response.headers.get('content-length') || 0)
-    if (length > 12 * 1024 * 1024) throw new Error('Generated image is too large')
-    const buffer = Buffer.from(await response.arrayBuffer())
-    if (buffer.length === 0 || buffer.length > 12 * 1024 * 1024) {
-      throw new Error('Generated image is too large')
-    }
-    return buffer
-  } finally {
-    clearTimeout(timeout)
-  }
-}
 
 export async function POST(request: NextRequest) {
   // Distributed per-minute limiting is applied when Upstash is configured.
@@ -413,22 +366,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'وصلت للحد الأقصى من المعاينات اليوم، حاول غدًا 🌸', remaining: 0 }, { status: 429 })
   }
 
-  // Keep both providers inside the route's 60-second execution budget,
-  // leaving time for image normalization and Supabase Storage upload.
-  const generationDeadline = Date.now() + 50_000
-  let imageBuffer = await generateWithOpenRouter(prompt, referenceImages, 34_000)
-  if (!imageBuffer) {
-    const fallbackTimeout = Math.min(14_000, generationDeadline - Date.now())
-    if (fallbackTimeout < 1_500) {
-      return NextResponse.json({ error: 'انتهى وقت المعاينة. حاول مرة أخرى.' }, { status: 504 })
-    }
-
+  // Prefer native FLUX.2 multi-reference editing (up to eight real selected images).
+  // OpenRouter remains a configurable secondary provider; low-quality public fallbacks
+  // are deliberately disabled so branded previews never contain third-party watermarks.
+  let imageBuffer: Buffer | null = null
+  if (process.env.BFL_API_KEY && !process.env.BFL_API_KEY.includes('...')) {
     try {
-      imageBuffer = await generateWithPollinations(prompt, referenceImages, fallbackTimeout)
+      imageBuffer = await generateWithFlux2(prompt, referenceImages, {
+        apiKey: process.env.BFL_API_KEY,
+        timeoutMs: 40_000,
+      })
     } catch (error) {
-      console.error('[atelier] Fallback image generation failed:', error instanceof Error ? error.message : 'unknown')
-      return NextResponse.json({ error: 'تعذر توليد الصورة الآن. حاول مرة أخرى لاحقًا.' }, { status: 502 })
+      console.error('[atelier] FLUX.2 generation failed:', error instanceof Error ? error.message : 'unknown')
     }
+  }
+
+  if (!imageBuffer) {
+    imageBuffer = await generateWithOpenRouter(prompt, referenceImages, 34_000)
+  }
+  if (!imageBuffer) {
+    return NextResponse.json({
+      error: 'تعذر توليد المعاينة بجودة مناسبة حاليًا. لم نعرض صورة بديلة عشوائية؛ حاول لاحقًا.',
+    }, { status: 502 })
   }
 
   let normalizedBuffer: Buffer
