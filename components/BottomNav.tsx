@@ -1,9 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { motion } from 'framer-motion'
 import { Home, Search, Sparkles, ShoppingBag, User } from 'lucide-react'
 import { useCart } from '@/lib/store/cart-store'
 
@@ -15,6 +14,12 @@ const navItems = [
   { href: '/profile', label: 'حسابي', icon: User },
 ]
 
+/**
+ * The bar renders its full shell during SSR and stays in the DOM before
+ * hydration, so mobile first paint never jumps when it appears.
+ * Only the cart badge waits for mount (localStorage rehydrates on the
+ * client), which changes no layout - the badge is absolutely positioned.
+ */
 export function BottomNav() {
   const pathname = usePathname()
   const [mounted, setMounted] = useState(false)
@@ -28,9 +33,6 @@ export function BottomNav() {
     // الحساب الفعلي لعدد العناصر لا يتم إلا على المتصفح بعد التحميل
     setItemCount(cartStore.getCount())
   }, [cartStore])
-
-  // جدار الحماية الحاسم: منع رندرة المكون تفاعلياً على السيرفر أثناء الـ Build
-  if (!mounted) return null
 
   return (
     <nav
@@ -56,10 +58,9 @@ export function BottomNav() {
               className="relative flex flex-col items-center justify-center gap-1 w-16 h-full cursor-pointer"
             >
               {isActive && (
-                <motion.span
-                  layoutId="bottom-nav-indicator"
+                <span
+                  aria-hidden="true"
                   className="absolute top-0 h-[2.5px] w-8 rounded-full bg-flore-gold-dark"
-                  transition={{ type: 'spring', stiffness: 480, damping: 32 }}
                 />
               )}
 
@@ -77,7 +78,7 @@ export function BottomNav() {
                   `}
                   strokeWidth={isActive ? 2 : 1.75}
                 />
-                {item.href === '/cart' && itemCount > 0 && (
+                {item.href === '/cart' && mounted && itemCount > 0 && (
                   <span className="absolute -top-1 -left-1.5 bg-flore-primary text-white text-[10px] font-bold min-w-[16px] h-4 px-0.5 rounded-full flex items-center justify-center">
                     {itemCount}
                   </span>

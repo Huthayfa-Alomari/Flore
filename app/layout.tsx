@@ -84,9 +84,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <body className="font-noto bg-flore-bg text-flore-text-primary min-h-screen">
+        {/* تخطّي إلى المحتوى — أول عنصر قابل للتركيز في الصفحة */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:right-3 focus:z-[100] focus:rounded-xl focus:bg-flore-card focus:px-5 focus:py-3 focus:text-sm focus:font-medium focus:text-flore-primary focus:shadow-luxury"
+        >
+          تخطَّ إلى المحتوى الرئيسي
+        </a>
         <ThemeProvider attribute="data-theme" defaultTheme="system" enableSystem>
           <Navbar />
-          <main className="pt-16 pb-24 md:pb-0">{children}</main>
+          <main id="main-content" tabIndex={-1} className="pt-16 pb-24 md:pb-0">{children}</main>
           <BottomNav />
           <Footer />
           <PushNotification />

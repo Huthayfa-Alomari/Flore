@@ -3,11 +3,15 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Menu, X, ShoppingBag, User } from 'lucide-react'
 import { useCart } from '@/lib/store/cart-store'
 import { ThemeSwitch } from '@/components/ThemeSwitch'
 import { DeliveryCitySelector } from '@/components/DeliveryCitySelector'
+
+/* One hit-area class for every icon control in the bar: 44px minimum. */
+const ICON_CONTROL =
+  'flex h-11 w-11 items-center justify-center rounded-full border border-transparent text-flore-text-secondary transition-all duration-200 ease-flore hover:border-flore-border hover:bg-flore-card hover:text-flore-primary active:scale-95'
 
 export function Navbar() {
   const [isOpen, setIsOpen] = useState(false)
@@ -24,6 +28,16 @@ export function Navbar() {
     setIsOpen(false)
   }, [pathname])
 
+  // Escape يغلق قائمة الموبايل
+  useEffect(() => {
+    if (!isOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [isOpen])
+
   const count = mounted ? getCount() : 0
 
   const links = [
@@ -32,7 +46,6 @@ export function Navbar() {
     { href: '/accessories', label: 'الإكسسوارات' },
     { href: '/plants', label: 'النباتات' },
     { href: '/atelier', label: 'الأتيليه' },
-    { href: '/ar', label: 'AR' },
   ]
 
   return (
@@ -40,7 +53,7 @@ export function Navbar() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
 
-          {/* الشعار — كورمورانت إيطاليك بلمسة ذهبية */}
+          {/* الشعار */}
           <Link href="/" className="flex items-baseline gap-2 group shrink-0" aria-label="فلوري — الرئيسية">
             <span className="font-display italic text-2xl font-semibold tracking-wide text-flore-text-primary">
               Floré
@@ -53,7 +66,7 @@ export function Navbar() {
             <DeliveryCitySelector />
           </div>
 
-          {/* روابط الشاشات الكبيرة */}
+          {/* روابط الشاشات الكبيرة — AR بقى في صفحة كل منتج فقط */}
           <div className="hidden md:flex items-center gap-7">
             {links.map((link) => {
               const isActive = pathname === link.href
@@ -71,19 +84,18 @@ export function Navbar() {
                   {link.label}
                   <span
                     className={`
-                      absolute -bottom-0.5 right-0 left-0 mx-auto h-px rounded-full
+                      absolute -bottom-0.5 right-0 left-0 mx-auto rounded-full
                       bg-flore-gold-dark transition-all duration-250 ease-flore
-                      ${isActive ? 'opacity-100' : 'opacity-0'}
+                      ${isActive ? 'opacity-100 h-[1.5px]' : 'opacity-0 h-px'}
                     `}
-                    style={{ height: '1.5px' }}
                   />
                 </Link>
               )
             })}
           </div>
 
-          {/* أزرار التحكم */}
-          <div className="flex items-center gap-1.5">
+          {/* أزرار التحكم — أهداف لمس 44px */}
+          <div className="flex items-center gap-1">
 
             <ThemeSwitch />
 
@@ -91,7 +103,7 @@ export function Navbar() {
             <Link
               href="/cart"
               aria-label={`السلة (${count} عنصر)`}
-              className="relative h-9 w-9 rounded-full flex items-center justify-center text-flore-text-secondary hover:text-flore-primary hover:border-flore-primary/40 border border-transparent hover:border-flore-border hover:bg-flore-card transition-all duration-200 ease-flore active:scale-95"
+              className={`${ICON_CONTROL} relative`}
             >
               <ShoppingBag className="h-[18px] w-[18px]" />
               {count > 0 && (
@@ -105,7 +117,7 @@ export function Navbar() {
             <Link
               href="/profile"
               aria-label="حسابي"
-              className="h-9 w-9 rounded-full flex items-center justify-center text-flore-text-secondary hover:text-flore-primary hover:border-flore-primary/40 border border-transparent hover:border-flore-border hover:bg-flore-card transition-all duration-200 ease-flore active:scale-95"
+              className={ICON_CONTROL}
             >
               <User className="h-[18px] w-[18px]" />
             </Link>
@@ -113,9 +125,10 @@ export function Navbar() {
             {/* قائمة الموبايل */}
             <button
               onClick={() => setIsOpen(!isOpen)}
-              className="md:hidden h-9 w-9 rounded-full flex items-center justify-center text-flore-text-primary border border-flore-border bg-flore-card transition-all duration-200 ease-flore active:scale-95 cursor-pointer"
+              className={`md:hidden ${ICON_CONTROL} border-flore-border bg-flore-card text-flore-text-primary`}
               aria-label={isOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
               aria-expanded={isOpen}
+              aria-controls="flore-mobile-menu"
             >
               {isOpen ? <X className="h-[18px] w-[18px]" /> : <Menu className="h-[18px] w-[18px]" />}
             </button>
@@ -127,6 +140,7 @@ export function Navbar() {
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            id="flore-mobile-menu"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
@@ -134,29 +148,28 @@ export function Navbar() {
             className="md:hidden bg-flore-bg/95 backdrop-blur-xl border-b border-flore-border overflow-hidden"
           >
             <div className="px-4 py-4 space-y-1">
-              {links.map((link, i) => {
+              {/* اختيار المدينة متاح للموبايل أيضًا */}
+              <div className="px-4 pb-3 border-b border-flore-border/60">
+                <DeliveryCitySelector />
+              </div>
+
+              {links.map((link) => {
                 const isActive = pathname === link.href
                 return (
-                  <motion.div
+                  <Link
                     key={link.href}
-                    initial={{ opacity: 0, x: 8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.03 * i, duration: 0.2 }}
+                    href={link.href}
+                    onClick={() => setIsOpen(false)}
+                    className={`
+                      flex min-h-11 items-center justify-between py-3 px-4 rounded-xl text-[15px] font-medium transition-colors duration-200
+                      ${isActive
+                        ? 'bg-flore-subtle text-flore-primary'
+                        : 'text-flore-text-primary hover:bg-flore-subtle/60'}
+                    `}
                   >
-                    <Link
-                      href={link.href}
-                      onClick={() => setIsOpen(false)}
-                      className={`
-                        flex items-center justify-between py-3 px-4 rounded-xl text-[15px] font-medium transition-colors duration-200
-                        ${isActive
-                          ? 'bg-flore-subtle text-flore-primary'
-                          : 'text-flore-text-primary hover:bg-flore-subtle/60'}
-                      `}
-                    >
-                      {link.label}
-                      <span className={`w-1 h-1 rounded-full ${isActive ? 'bg-flore-gold-dark' : 'bg-transparent'}`} />
-                    </Link>
-                  </motion.div>
+                    {link.label}
+                    <span className={`w-1 h-1 rounded-full ${isActive ? 'bg-flore-gold-dark' : 'bg-transparent'}`} />
+                  </Link>
                 )
               })}
             </div>
