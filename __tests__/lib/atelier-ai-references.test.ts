@@ -109,4 +109,30 @@ describe('selectAtelierReferences', () => {
     expect(references).toHaveLength(1)
     expect(references[0].purpose).toBe('flower')
   })
+  it('keeps up to eight distinct selected references for multi-reference models', () => {
+    const references = selectAtelierReferences({
+      flowers: Array.from({ length: 6 }, (_, index) => ({
+        url: `https://images.unsplash.com/flower-${index}.jpg`,
+        label: `Flower ${index}`,
+        purpose: 'flower' as const,
+      })),
+      greenery: [{
+        url: 'https://images.pexels.com/greenery.jpg',
+        label: 'Eucalyptus',
+        purpose: 'greenery',
+      }],
+      container: {
+        url: 'https://upload.wikimedia.org/vase.jpg',
+        label: 'Ceramic vase',
+        purpose: 'container',
+      },
+    }, allowedHosts)
+
+    expect(references).toHaveLength(8)
+    expect(references[0].purpose).toBe('flower')
+    expect(references[1].purpose).toBe('greenery')
+    expect(references[2].purpose).toBe('container')
+    expect(new Set(references.map((item) => item.url)).size).toBe(8)
+  })
+
 })
