@@ -10,15 +10,17 @@ import { Button } from '@/components/ui/Button'
 import { formatPrice, generateWhatsAppMessage } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { GiftMediaRecorder } from '@/components/checkout/GiftMediaRecorder'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import type { TranslationKey } from '@/lib/i18n/dictionaries'
 
 type FieldKey = 'name' | 'phone' | 'address' | 'recipientName' | 'recipientPhone'
 
-const FIELD_LABELS: Record<FieldKey, string> = {
-  name: 'الاسم الكامل',
-  phone: 'رقم الهاتف',
-  address: 'العنوان بالتفصيل',
-  recipientName: 'اسم المستلم',
-  recipientPhone: 'رقم هاتف المستلم',
+const FIELD_LABELS: Record<FieldKey, TranslationKey> = {
+  name: 'checkout.name',
+  phone: 'checkout.phone',
+  address: 'checkout.address',
+  recipientName: 'checkout.recipientName',
+  recipientPhone: 'checkout.recipientPhone',
 }
 
 /** Mirrors the server's zod rules exactly (name 1-100, phone 10-20 chars, address 5-500). */
@@ -29,31 +31,31 @@ function validateField(field: FieldKey, form: {
   askRecipientAddress: boolean
   recipientName: string
   recipientPhone: string
-}): string | undefined {
+}): TranslationKey | undefined {
   switch (field) {
     case 'name':
-      return form.name.trim() ? undefined : 'يرجى إدخال الاسم الكامل'
+      return form.name.trim() ? undefined : 'error.required.name'
     case 'phone': {
       const value = form.phone.trim()
-      if (!value) return 'يرجى إدخال رقم الهاتف'
-      if (value.length < 10 || value.length > 20) return 'رقم الهاتف يجب أن يتراوح بين 10 و20 خاناً'
+      if (!value) return 'error.required.phone'
+      if (value.length < 10 || value.length > 20) return 'error.phone.length'
       return undefined
     }
     case 'address': {
       if (form.askRecipientAddress) return undefined
       const value = form.address.trim()
-      if (!value) return 'يرجى إدخال عنوان التوصيل'
-      if (value.length < 5) return 'العنوان قصير جداً — أضف الشارع ورقم البناء والمعالم القريبة'
+      if (!value) return 'error.required.address'
+      if (value.length < 5) return 'error.short.address'
       return undefined
     }
     case 'recipientName':
       if (!form.askRecipientAddress) return undefined
-      return form.recipientName.trim() ? undefined : 'يرجى إدخال اسم المستلم'
+      return form.recipientName.trim() ? undefined : 'error.required.recipientName'
     case 'recipientPhone': {
       if (!form.askRecipientAddress) return undefined
       const value = form.recipientPhone.trim()
-      if (!value) return 'يرجى إدخال رقم هاتف المستلم'
-      if (value.length < 10 || value.length > 20) return 'رقم الهاتف يجب أن يتراوح بين 10 و20 خاناً'
+      if (!value) return 'error.required.recipientPhone'
+      if (value.length < 10 || value.length > 20) return 'error.phone.length'
       return undefined
     }
   }
@@ -67,7 +69,8 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [mounted, setMounted] = useState(false)
-  const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({})
+  const { t } = useLanguage()
+  const [errors, setErrors] = useState<Partial<Record<FieldKey, TranslationKey>>>({})
   const [triedSubmit, setTriedSubmit] = useState(false)
   const summaryRef = useRef<HTMLDivElement>(null)
   const [form, setForm] = useState({
@@ -143,7 +146,7 @@ export default function CheckoutPage() {
   }
 
   const validateAll = () => {
-    const next: Partial<Record<FieldKey, string>> = {}
+    const next: Partial<Record<FieldKey, TranslationKey>> = {}
     for (const field of VALIDATED_FIELDS) {
       const error = validateField(field, form)
       if (error) next[field] = error
@@ -159,7 +162,7 @@ export default function CheckoutPage() {
   const inlineError = (field: FieldKey) =>
     errors[field] ? (
       <p id={`checkout-${field}-error`} className="mt-1.5 text-xs text-flore-error" aria-live="polite">
-        {errors[field]}
+        {t(errors[field]!)}
       </p>
     ) : null
 
@@ -256,13 +259,13 @@ export default function CheckoutPage() {
         const cliqMessage = `مرحباً، حوّلت مبلغ ${formatPrice(orderTotal)} عبر CliQ لطلب رقم #${orderId.slice(0, 8)}\nمرفق لقطة الشاشة للتأكيد 🌸`
         const cliqWhatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(cliqMessage)}`
 
-        toast.success('تم تسجيل طلبك بنجاح 🌸 يرجى تحويل المبلغ عبر CliQ إلى Alias: HUTHYFAO، ثم أرسل لقطة شاشة التحويل عبر واتساب لتأكيد طلبك.', { duration: 9000 })
+        toast.success(t('toast.cliqSuccess'), { duration: 9000 })
         window.open(cliqWhatsappUrl, '_blank')
         clearCart()
         router.push(userId ? `/profile?order=${orderId}` : `/tracking/${trackingToken}`)
 
       } else if (form.payment === 'cash') {
-        toast.success('تم تسجيل طلبك بنجاح 🌸 سيتم الدفع نقداً عند استلام الباقة الفاخرة.', { duration: 6000 })
+        toast.success(t('toast.cashSuccess'), { duration: 6000 })
         clearCart()
         router.push(userId ? `/profile?order=${orderId}` : `/tracking/${trackingToken}`)
       } else if (form.payment === 'card') {
@@ -289,40 +292,40 @@ export default function CheckoutPage() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'حدث خطأ أثناء معالجة الطلب'
       console.error('Checkout error:', err)
-      toast.error(`${message} — يرجى المحاولة مرة أخرى أو التواصل معنا مباشرة.`, { duration: 7000 })
+      toast.error(`${message} ${t('toast.errorSuffix')}`, { duration: 7000 })
     } finally {
       setLoading(false)
     }
   }
 
   const paymentMethods = [
-    { id: 'card', label: 'بطاقة ائتمانية', icon: CreditCard, desc: 'Visa / Mastercard عبر PayTabs' },
-    { id: 'whatsapp', label: 'واتساب', icon: MessageCircle, desc: 'تأكيد فوري وفاتورة مباشرة' },
-    { id: 'cliq', label: 'تطبيق CliQ', icon: Banknote, desc: 'تحويل يدوي عبر الـ Alias' },
-    { id: 'cash', label: 'كاش عند الاستلام', icon: Banknote, desc: 'الدفع نقداً لسائق فلوري' },
+    { id: 'card', labelKey: 'checkout.pay.card' as TranslationKey, descKey: 'checkout.pay.cardDesc' as TranslationKey, icon: CreditCard },
+    { id: 'whatsapp', labelKey: 'checkout.pay.whatsapp' as TranslationKey, descKey: 'checkout.pay.whatsappDesc' as TranslationKey, icon: MessageCircle },
+    { id: 'cliq', labelKey: 'checkout.pay.cliq' as TranslationKey, descKey: 'checkout.pay.cliqDesc' as TranslationKey, icon: Banknote },
+    { id: 'cash', labelKey: 'checkout.pay.cash' as TranslationKey, descKey: 'checkout.pay.cashDesc' as TranslationKey, icon: Banknote },
   ]
 
   const inputClass =
     'w-full min-h-11 rounded-2xl border border-flore-border bg-flore-bg p-3 text-sm transition-all duration-200 hover:border-flore-sage focus:border-flore-primary/60 focus:ring-4 focus:ring-flore-primary/10 focus:outline-none'
 
   return (
-    <div className="flore-checkout-page min-h-screen bg-flore-bg pb-24 font-noto text-right" dir="rtl">
+    <div className="flore-checkout-page min-h-screen bg-flore-bg pb-24 font-noto text-start">
       <div className="max-w-2xl mx-auto px-4 py-10 md:py-14">
 
         <button
           onClick={() => router.push('/cart')}
           className="flex min-h-11 items-center gap-2 text-flore-text-secondary hover:text-flore-primary mb-8 font-medium text-sm transition-colors duration-200 cursor-pointer"
         >
-          <ArrowLeft className="h-4 w-4 rotate-180" aria-hidden="true" /> العودة للسلة
+          <ArrowLeft className="h-4 w-4 rotate-180" aria-hidden="true" /> {t('checkout.back')}
         </button>
 
         <div className="text-center mb-10">
-          <p className="flore-eyebrow mb-3">إتمام الطلب</p>
+          <p className="flore-eyebrow mb-3">{t('checkout.eyebrow')}</p>
           <h1 className="font-amiri text-3xl md:text-4xl font-bold text-flore-text-primary mb-3">
-            لحظات قليلة تفصلك عن إسعاد أحدهم
+            {t('checkout.title')}
           </h1>
           <p className="text-flore-text-secondary text-sm">
-            مراجعة آمنة وموثقة للطلب | جميع الأسعار بالدينار الأردني (JOD)
+            {t('checkout.subtitle')}
           </p>
         </div>
 
@@ -337,13 +340,13 @@ export default function CheckoutPage() {
               className="rounded-2xl border border-flore-error/40 bg-flore-error/10 p-4 outline-none"
             >
               <p className="mb-2 text-sm font-bold text-flore-error">
-                يرجى مراجعة الحقول التالية قبل إرسال الطلب:
+                {t('checkout.summary.title')}
               </p>
               <ul className="space-y-1 text-sm text-flore-error">
                 {(Object.keys(errors) as FieldKey[]).map(field => (
                   <li key={field}>
                     <a href={`#checkout-${field}`} className="underline underline-offset-4">
-                      {FIELD_LABELS[field]}: {errors[field]}
+                      {t(FIELD_LABELS[field])}: {t(errors[field]!)}
                     </a>
                   </li>
                 ))}
@@ -357,30 +360,30 @@ export default function CheckoutPage() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-flore-subtle">
                 <User className="h-4 w-4 text-flore-primary" aria-hidden="true" />
               </span>
-              معلومات التواصل
+              {t('checkout.contact')}
             </h2>
             <div className="space-y-4">
               <div>
-                <label htmlFor="checkout-name" className="block text-sm font-medium text-flore-text-primary mb-1.5">الاسم الكامل</label>
+                <label htmlFor="checkout-name" className="block text-sm font-medium text-flore-text-primary mb-1.5">{t('checkout.name')}</label>
                 <input
                   id="checkout-name"
                   required type="text" value={form.name}
                   onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))}
                   onBlur={() => handleBlur('name')}
                   className={inputClass}
-                  placeholder="محمد أحمد"
+                  placeholder={t('checkout.namePh')}
                 />
                 {inlineError('name')}
               </div>
               <div>
-                <label htmlFor="checkout-phone" className="block text-sm font-medium text-flore-text-primary mb-1.5">رقم الهاتف</label>
+                <label htmlFor="checkout-phone" className="block text-sm font-medium text-flore-text-primary mb-1.5">{t('checkout.phone')}</label>
                 <input
                   id="checkout-phone"
                   required type="tel" value={form.phone}
                   onChange={e => setForm(prev => ({ ...prev, phone: e.target.value }))}
                   onBlur={() => handleBlur('phone')}
                   className={inputClass}
-                  placeholder="0790000000" dir="ltr"
+                  placeholder={t('checkout.phonePh')} dir="ltr"
                   {...fieldErrorProps('phone')}
                 />
                 {inlineError('phone')}
@@ -394,12 +397,12 @@ export default function CheckoutPage() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-flore-subtle">
                 <MapPin className="h-4 w-4 text-flore-primary" aria-hidden="true" />
               </span>
-              وجهة التوصيل
+              {t('checkout.delivery')}
             </h2>
             <label className="flex min-h-11 items-center justify-between cursor-pointer bg-flore-subtle/50 rounded-2xl p-3.5 border border-flore-border/50 mb-4">
               <div>
-                <p className="font-bold text-sm text-flore-text-primary">اطلب العنوان من المستلم</p>
-                <p className="text-xs text-flore-text-secondary mt-0.5">سنرسل للمستلم رابطاً لإدخال عنوانه بنفسه</p>
+                <p className="font-bold text-sm text-flore-text-primary">{t('checkout.askAddress')}</p>
+                <p className="text-xs text-flore-text-secondary mt-0.5">{t('checkout.askAddressHint')}</p>
               </div>
               <input
                 type="checkbox"
@@ -412,7 +415,7 @@ export default function CheckoutPage() {
             {form.askRecipientAddress ? (
               <div className="space-y-4">
                 <div>
-                  <label htmlFor="checkout-recipientName" className="block text-sm font-medium text-flore-text-primary mb-1.5">اسم المستلم</label>
+                  <label htmlFor="checkout-recipientName" className="block text-sm font-medium text-flore-text-primary mb-1.5">{t('checkout.recipientName')}</label>
                   <input
                     id="checkout-recipientName"
                     required
@@ -426,7 +429,7 @@ export default function CheckoutPage() {
                   {inlineError('recipientName')}
                 </div>
                 <div>
-                  <label htmlFor="checkout-recipientPhone" className="block text-sm font-medium text-flore-text-primary mb-1.5">رقم هاتف المستلم</label>
+                  <label htmlFor="checkout-recipientPhone" className="block text-sm font-medium text-flore-text-primary mb-1.5">{t('checkout.recipientPhone')}</label>
                   <input
                     id="checkout-recipientPhone"
                     required
@@ -444,28 +447,28 @@ export default function CheckoutPage() {
             ) : (
               <div className="space-y-4">
                 <div>
-                  <label htmlFor="checkout-region" className="block text-sm font-medium text-flore-text-primary mb-1.5">المنطقة</label>
+                  <label htmlFor="checkout-region" className="block text-sm font-medium text-flore-text-primary mb-1.5">{t('checkout.region')}</label>
                   <select
                     id="checkout-region"
                     value={form.region}
                     onChange={e => setForm(prev => ({ ...prev, region: e.target.value }))}
                     className={`${inputClass} cursor-pointer`}
                   >
-                    <option value="amman">عمّان</option>
-                    <option value="zarqa">الزرقاء</option>
-                    <option value="irbid">إربد</option>
-                    <option value="other">أخرى</option>
+                    <option value="amman">{t('city.amman')}</option>
+                    <option value="zarqa">{t('city.zarqa')}</option>
+                    <option value="irbid">{t('city.irbid')}</option>
+                    <option value="other">{t('city.other')}</option>
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="checkout-address" className="block text-sm font-medium text-flore-text-primary mb-1.5">العنوان بالتفصيل</label>
+                  <label htmlFor="checkout-address" className="block text-sm font-medium text-flore-text-primary mb-1.5">{t('checkout.address')}</label>
                   <textarea
                     id="checkout-address"
                     required value={form.address}
                     onChange={e => setForm(prev => ({ ...prev, address: e.target.value }))}
                     onBlur={() => handleBlur('address')}
                     className={`${inputClass} resize-none`}
-                    rows={2} placeholder="الشارع، رقم البناء، المعالم القريبة"
+                    rows={2} placeholder={t('checkout.addressPh')}
                     {...fieldErrorProps('address')}
                   />
                   {inlineError('address')}
@@ -480,7 +483,7 @@ export default function CheckoutPage() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-flore-subtle">
                 <CreditCard className="h-4 w-4 text-flore-primary" aria-hidden="true" />
               </span>
-              طريقة الدفع
+              {t('checkout.payment')}
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {paymentMethods.map(method => {
@@ -498,10 +501,10 @@ export default function CheckoutPage() {
                   >
                     <Icon className={`h-5 w-5 ${isSelected ? 'text-flore-primary' : 'text-flore-text-secondary'}`} aria-hidden="true" />
                     <p className={`font-bold text-xs md:text-sm ${isSelected ? 'text-flore-primary' : 'text-flore-text-primary'}`}>
-                      {method.label}
+                      {t(method.labelKey)}
                     </p>
                     <p className="text-[10px] text-flore-text-secondary leading-4 hidden md:block">
-                      {method.desc}
+                      {t(method.descKey)}
                     </p>
                   </button>
                 )
@@ -510,10 +513,10 @@ export default function CheckoutPage() {
 
             {form.payment === 'cliq' && (
               <div className="mt-4 p-4 bg-flore-bg rounded-xl border border-flore-border text-center">
-                <p className="text-sm text-flore-text-secondary mb-1">حوّل عبر تطبيق بنكك إلى:</p>
+                <p className="text-sm text-flore-text-secondary mb-1">{t('checkout.cliqHint1')}</p>
                 <p className="font-bold text-flore-primary text-lg" dir="ltr">HUTHYFAO</p>
                 <p className="text-xs text-flore-text-secondary mt-2">
-                  بعد إتمام الطلب سيُفتح واتساب تلقائياً لإرسال إثبات التحويل
+                  {t('checkout.cliqHint2')}
                 </p>
               </div>
             )}
@@ -525,14 +528,14 @@ export default function CheckoutPage() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-flore-subtle">
                 <Clock className="h-4 w-4 text-flore-primary" aria-hidden="true" />
               </span>
-              وقت التوصيل المفضّل
+              {t('checkout.time')}
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {[
-                { value: '09:00-13:00', label: 'صباحاً', desc: '9:00 - 1:00' },
-                { value: '13:00-17:00', label: 'ظهراً', desc: '1:00 - 5:00' },
-                { value: '17:00-21:00', label: 'مساءً', desc: '5:00 - 9:00' },
-                { value: '', label: 'أي وقت', desc: 'حسب توفر السائق' },
+                { value: '09:00-13:00', labelKey: 'checkout.slot.morning' as TranslationKey, descKey: 'checkout.slot.morningDesc' as TranslationKey },
+                { value: '13:00-17:00', labelKey: 'checkout.slot.noon' as TranslationKey, descKey: 'checkout.slot.noonDesc' as TranslationKey },
+                { value: '17:00-21:00', labelKey: 'checkout.slot.evening' as TranslationKey, descKey: 'checkout.slot.eveningDesc' as TranslationKey },
+                { value: '', labelKey: 'checkout.slot.any' as TranslationKey, descKey: 'checkout.slot.anyDesc' as TranslationKey },
               ].map(slot => (
                 <button
                   key={slot.value || 'any'}
@@ -544,8 +547,8 @@ export default function CheckoutPage() {
                     : 'border-flore-border bg-flore-bg hover:border-flore-primary/40'
                     }`}
                 >
-                  <p className="font-bold text-sm text-flore-text-primary">{slot.label}</p>
-                  <p className="text-[11px] text-flore-text-secondary mt-0.5 flore-price" dir="ltr">{slot.desc}</p>
+                  <p className="font-bold text-sm text-flore-text-primary">{t(slot.labelKey)}</p>
+                  <p className="text-[11px] text-flore-text-secondary mt-0.5 flore-price" dir="ltr">{t(slot.descKey)}</p>
                 </button>
               ))}
             </div>
@@ -555,8 +558,8 @@ export default function CheckoutPage() {
           <section className="bg-flore-card rounded-3xl p-6 shadow-luxury-soft border border-flore-border/70">
             <label className="flex min-h-11 items-center justify-between cursor-pointer">
               <div>
-                <p className="font-bold text-flore-text-primary">إخفاء هويتي عن المستلم</p>
-                <p className="text-xs text-flore-text-secondary mt-1">لن نشارك اسمك أو رقمك مع المستلم حتى لو سأل</p>
+                <p className="font-bold text-flore-text-primary">{t('checkout.anonymous')}</p>
+                <p className="text-xs text-flore-text-secondary mt-1">{t('checkout.anonymousHint')}</p>
               </div>
               <input
                 type="checkbox"
@@ -573,20 +576,20 @@ export default function CheckoutPage() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-flore-subtle">
                 <MessageSquare className="h-4 w-4 text-flore-primary" aria-hidden="true" />
               </span>
-              رسالة كرت الإهداء (اختياري)
+              {t('checkout.giftCard')}
             </h2>
-            <label htmlFor="checkout-giftMessage" className="sr-only">رسالة كرت الإهداء</label>
+            <label htmlFor="checkout-giftMessage" className="sr-only">{t('checkout.giftCard')}</label>
             <textarea
               id="checkout-giftMessage"
               value={form.giftMessage}
               onChange={e => setForm(prev => ({ ...prev, giftMessage: e.target.value }))}
               className={`${inputClass} resize-none mb-4`}
-              rows={2} placeholder="اكتب كلمات الإهداء التي ترغب في إرفاقها مع الباقة..."
+              rows={2} placeholder={t('checkout.giftPlaceholder')}
             />
 
             <p className="text-sm text-flore-text-secondary mb-3 flex items-center gap-1.5">
               <Mic className="h-4 w-4 text-flore-primary shrink-0" aria-hidden="true" />
-              أضف رسالة صوتية أو فيديو قصير — سيصل المُستقبل رمز QR على البطاقة يستمع فيه لصوتك
+              {t('checkout.giftAudioHint')}
             </p>
             <GiftMediaRecorder onRecorded={(blob, type) => setGiftMedia({ blob, type })} />
           </section>
@@ -597,15 +600,15 @@ export default function CheckoutPage() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-flore-subtle">
                 <MessageCircle className="h-4 w-4 text-flore-primary" aria-hidden="true" />
               </span>
-              ملاحظات التوصيل (اختياري)
+              {t('checkout.notes')}
             </h2>
-            <label htmlFor="checkout-notes" className="sr-only">ملاحظات التوصيل</label>
+            <label htmlFor="checkout-notes" className="sr-only">{t('checkout.notes')}</label>
             <textarea
               id="checkout-notes"
               value={form.notes}
               onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))}
               className={`${inputClass} resize-none`}
-              rows={2} placeholder="مثال: يرجى الاتصال قبل الوصول..."
+              rows={2} placeholder={t('checkout.notesPlaceholder')}
             />
           </section>
 
@@ -617,21 +620,21 @@ export default function CheckoutPage() {
             <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full bg-flore-gold/15 blur-3xl" />
             <div className="relative">
             <div className="flex justify-between items-center mb-3 text-sm">
-              <span className="text-white/75">عدد العناصر</span>
+              <span className="text-white/75">{t('checkout.items')}</span>
               <span className="font-bold text-base"><span className="flore-price" dir="ltr">{items.reduce((s, i) => s + i.quantity, 0)}</span></span>
             </div>
             <div className="flex justify-between items-center mb-1">
-              <span className="text-white/75 text-sm">الإجمالي</span>
+              <span className="text-white/75 text-sm">{t('checkout.total')}</span>
               <span className="text-3xl font-bold flore-price" dir="ltr">{formatPrice(getTotal())}</span>
             </div>
             <p className="text-white/60 text-[11px] mb-6">
-              الأسعار النهائية تُحتسب وتُؤكَّد من السيرفر عند الإرسال
+              {t('checkout.serverPrices')}
             </p>
             <Button
               type="submit" disabled={loading} size="lg"
               className="w-full bg-white text-flore-primary hover:bg-flore-gold hover:text-[#2B2B27] transition-all font-bold text-base py-4"
             >
-              {loading ? 'جاري تجهيز هديتك...' : 'أرسل هديتك الآن'}
+              {loading ? t('checkout.submitting') : t('checkout.submit')}
             </Button>
             </div>
           </motion.div>
