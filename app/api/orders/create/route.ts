@@ -342,10 +342,10 @@ export async function POST(request: NextRequest) {
 
     let orderResult
     if (user?.id) {
-        orderResult = await supabase.from('orders').insert(orderData).select('id, recipient_address_token').single()
+        orderResult = await supabase.from('orders').insert(orderData).select('id, tracking_token, recipient_address_token').single()
     } else {
         const serviceClient = createServiceClient()
-        orderResult = await serviceClient.from('orders').insert(orderData).select('id, recipient_address_token').single()
+        orderResult = await serviceClient.from('orders').insert(orderData).select('id, tracking_token, recipient_address_token').single()
     }
 
     if (orderResult.error) {
@@ -355,6 +355,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
         orderId: orderResult.data.id,
+        trackingToken: orderResult.data.tracking_token,
         total,
         recipientAddressToken: orderResult.data.recipient_address_token,
     })

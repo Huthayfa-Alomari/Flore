@@ -105,7 +105,7 @@ export default async function TrackingPage({
         const { data } = await supabase
             .from('orders')
             .select('*')
-            .eq('id', params.orderId)
+            .eq('tracking_token', params.orderId)
             .single()
         order = (data as Order | null) ?? null
     } catch {

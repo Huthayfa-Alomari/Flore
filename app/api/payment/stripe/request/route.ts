@@ -18,6 +18,7 @@ export async function POST(request: Request) {
         const rateLimitResponse = await checkRateLimit(getClientIp(request), 'strict')
         if (rateLimitResponse) return rateLimitResponse
 
+        const appOrigin = new URL(request.url).origin
         const supabase = createClient()
 
         // 0. التحقق الصريح من هوية المستخدم (دفاع مضاعف بجانب RLS، وليس اعتمادًا عليها فقط)
@@ -79,8 +80,8 @@ export async function POST(request: Request) {
             payment_method_types: ['card'],
             line_items: secureLineItems,
             mode: 'payment',
-            success_url: `${process.env.NEXT_PUBLIC_APP_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}&order=${orderId}`,
-            cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/cart?canceled=true`,
+            success_url: `${appOrigin}/checkout/success?session_id={CHECKOUT_SESSION_ID}&order=${orderId}`,
+            cancel_url: `${appOrigin}/cart?canceled=true`,
             customer_email: customerEmail || user.email || undefined,
             metadata: {
                 orderId,

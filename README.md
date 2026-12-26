@@ -29,7 +29,7 @@ Premium Arabic-first luxury flower e-commerce web application built with Next.js
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20+
 - Supabase account
 - (Optional) OpenAI API key for AI Concierge
 - (Optional) Google Maps API key for tracking
@@ -55,9 +55,12 @@ cp .env.example .env.local
 Fill in your Supabase credentials and other API keys.
 
 4. Set up Supabase database:
-   - Create a new Supabase project
-   - Run the SQL schema from `supabase/schema.sql`
-   - Run the seed data
+   - Create a new, empty Supabase project.
+   - Run the SQL schema from `supabase/schema.sql` only for a fresh installation.
+   - Run the seed data.
+   - The app uses an atomic Supabase-backed rate-limit fallback when Upstash credentials are not configured. Keep `SUPABASE_SERVICE_ROLE_KEY` server-only; never expose it with a `NEXT_PUBLIC_` prefix.
+
+> ⚠️ **Important:** `supabase/schema.sql` is a destructive fresh-install script: it drops and recreates application tables. Never run it against an existing project or production database. For existing installations, apply only the ordered, reviewed files in `supabase/migrations/`.
 
 5. Run the development server:
 ```bash

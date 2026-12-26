@@ -59,11 +59,38 @@ export default function AdminOrdersPage() {
     fetchOrders()
   }, [fetchOrders])
 
-  const updateStatus = async (orderId: string, newStatus: string) => {
-    await supabase
+  const updateStatus = async (order: Order, newStatus: string) => {
+    const { error } = await supabase
       .from('orders')
       .update({ status: newStatus })
-      .eq('id', orderId)
+      .eq('id', order.id)
+
+    if (error) {
+      console.error('[admin/orders] Status update failed:', error)
+      return
+    }
+
+    // Push delivery is best-effort: a notification failure must not undo the order update.
+    if (order.user_id) {
+      const statusLabel = orderStatuses.find((status) => status.value === newStatus)?.label || newStatus
+      const response = await fetch('/api/push/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: order.user_id,
+          title: 'تحديث طلبك من FLORÉ',
+          body: `حالة طلبك أصبحت: ${statusLabel}`,
+          url: `/tracking/${order.tracking_token}`,
+        }),
+      }).catch((pushError) => {
+        console.warn('[admin/orders] Push request failed:', pushError)
+        return null
+      })
+
+      if (response && !response.ok) {
+        console.warn('[admin/orders] Push notification was not delivered:', response.status)
+      }
+    }
 
     fetchOrders()
   }
@@ -160,7 +187,7 @@ export default function AdminOrdersPage() {
                               className="gap-1"
                               onClick={() => {
                                 const nextStatus = orderStatuses[orderStatuses.findIndex(s => s.value === order.status) + 1]?.value
-                                if (nextStatus) updateStatus(order.id, nextStatus)
+                                if (nextStatus) updateStatus(order, nextStatus)
                               }}
                             >
                               <ChevronLeft className="h-4 w-4" aria-hidden="true" />

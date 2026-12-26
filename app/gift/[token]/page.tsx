@@ -11,9 +11,26 @@ export default async function GiftPage({ params }: { params: { token: string } }
         .from('orders')
         .select('gift_message, gift_media_url, gift_media_type, customer_name')
         .eq('gift_token', params.token)
-        .single()
+        .maybeSingle()
 
-    if (!order || (!order.gift_message && !order.gift_media_url)) {
+    let giftMediaUrl = order?.gift_media_url ?? null
+
+    // Older rows may contain a public URL. New uploads store only a private
+    // object path and receive a short-lived URL after the gift token is checked.
+    if (giftMediaUrl && !/^https?:\/\//i.test(giftMediaUrl)) {
+        const { data, error } = await supabase.storage
+            .from('gift-media')
+            .createSignedUrl(giftMediaUrl, 60 * 60)
+
+        if (error) {
+            console.error('[gift-page] Could not sign gift media URL:', error)
+            giftMediaUrl = null
+        } else {
+            giftMediaUrl = data.signedUrl
+        }
+    }
+
+    if (!order || (!order.gift_message && !giftMediaUrl)) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-flore-bg px-4" dir="rtl">
                 <div className="max-w-sm text-center animate-fade-up">
@@ -43,7 +60,6 @@ export default async function GiftPage({ params }: { params: { token: string } }
             className="relative flex min-h-screen items-center justify-center overflow-hidden bg-flore-bg px-4 py-16"
             dir="rtl"
         >
-            {/* هالات ناعمة تحاكي فتح صندوق هدية */}
             <div
                 aria-hidden
                 className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-flore-blush/40 blur-3xl"
@@ -55,7 +71,6 @@ export default async function GiftPage({ params }: { params: { token: string } }
 
             <div className="relative w-full max-w-lg animate-fade-up">
                 <div className="relative overflow-hidden rounded-[2rem] border border-flore-border/70 bg-flore-card px-8 py-12 text-center shadow-luxury md:px-12">
-                    {/* الختم النباتي */}
                     <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-flore-subtle">
                         <Flower2 className="h-9 w-9 text-flore-primary" />
                     </div>
@@ -65,14 +80,13 @@ export default async function GiftPage({ params }: { params: { token: string } }
                         لك هذه اللحظة
                     </h1>
 
-                    {/* الوسائط — فيديو أو صوت */}
-                    {order.gift_media_url && order.gift_media_type === 'video' && (
+                    {giftMediaUrl && order.gift_media_type === 'video' && (
                         <div className="mt-8 overflow-hidden rounded-2xl border border-flore-border/70 shadow-luxury-soft">
                             {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                            <video src={order.gift_media_url} controls className="w-full" />
+                            <video src={giftMediaUrl} controls className="w-full" />
                         </div>
                     )}
-                    {order.gift_media_url && order.gift_media_type === 'audio' && (
+                    {giftMediaUrl && order.gift_media_type === 'audio' && (
                         <div className="mt-8 flex items-center gap-4 rounded-2xl border border-flore-border/70 bg-flore-subtle/60 p-5 text-right">
                             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-flore-border/60 bg-flore-card">
                                 <Music className="h-5 w-5 text-flore-primary" />
@@ -82,12 +96,11 @@ export default async function GiftPage({ params }: { params: { token: string } }
                                     رسالة صوتية خاصة
                                 </p>
                                 {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                                <audio src={order.gift_media_url} controls className="w-full" />
+                                <audio src={giftMediaUrl} controls className="w-full" />
                             </div>
                         </div>
                     )}
 
-                    {/* رسالة الإهداء بخط أميري وعلامة تنصيص ذهبية */}
                     {order.gift_message && (
                         <>
                             <div className="flore-divider mb-7">
@@ -113,7 +126,6 @@ export default async function GiftPage({ params }: { params: { token: string } }
                         </p>
                     )}
 
-                    {/* توقيع فلوري */}
                     <div className="mt-8 flex items-center justify-center gap-2 text-flore-gold-dark">
                         <Sparkles className="h-3 w-3" />
                         <span className="h-px w-10 rounded-full bg-flore-gold/50" />

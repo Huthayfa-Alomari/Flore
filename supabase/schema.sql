@@ -151,18 +151,81 @@ CREATE TABLE ai_generation_logs (
 CREATE INDEX idx_ai_generation_logs_identifier
     ON ai_generation_logs (identifier, created_at DESC);
 
+-- Atomic rate limiting fallback when Upstash credentials are not configured.
+CREATE TABLE api_rate_limits (
+    identifier_hash TEXT NOT NULL,
+    tier TEXT NOT NULL CHECK (tier IN ('strict', 'admin', 'ai')),
+    window_start BIGINT NOT NULL,
+    request_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (identifier_hash, tier)
+);
+ALTER TABLE api_rate_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE api_rate_limits FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE api_rate_limits TO service_role;
+
+CREATE OR REPLACE FUNCTION public.consume_api_rate_limit(
+    p_identifier TEXT,
+    p_tier TEXT
+)
+RETURNS TABLE (allowed BOOLEAN, limit_count INTEGER, remaining INTEGER, reset_at BIGINT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+    v_limit INTEGER;
+    v_window_seconds INTEGER;
+    v_window_start BIGINT;
+    v_count INTEGER;
+BEGIN
+    CASE p_tier
+        WHEN 'strict' THEN v_limit := 10; v_window_seconds := 60;
+        WHEN 'admin' THEN v_limit := 30; v_window_seconds := 60;
+        WHEN 'ai' THEN v_limit := 20; v_window_seconds := 3600;
+        ELSE RAISE EXCEPTION 'Unsupported rate limit tier';
+    END CASE;
+    v_window_start := floor(extract(epoch FROM clock_timestamp()) / v_window_seconds)::bigint;
+    INSERT INTO public.api_rate_limits (identifier_hash, tier, window_start, request_count)
+    VALUES (md5(coalesce(p_identifier, 'unknown')), p_tier, v_window_start, 1)
+    ON CONFLICT (identifier_hash, tier) DO UPDATE
+      SET window_start = EXCLUDED.window_start,
+          request_count = CASE
+            WHEN public.api_rate_limits.window_start = EXCLUDED.window_start
+              THEN public.api_rate_limits.request_count + 1
+            ELSE 1
+          END,
+          updated_at = clock_timestamp()
+    RETURNING request_count INTO v_count;
+    RETURN QUERY SELECT v_count <= v_limit, v_limit,
+      GREATEST(v_limit - v_count, 0), (v_window_start + 1) * v_window_seconds;
+END;
+$;
+REVOKE ALL ON FUNCTION public.consume_api_rate_limit(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit(text, text) TO service_role;
+
 -- 7. جدول الطلبات الشامل والمحمي (Orders Table)
 CREATE TABLE orders (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tracking_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL, -- يكون NULL في حال الـ Guest
     customer_name TEXT NOT NULL,
     customer_phone TEXT NOT NULL,
     customer_email TEXT,
-    delivery_address TEXT NOT NULL,
+    delivery_address TEXT,
     delivery_region TEXT,
     delivery_notes TEXT,
     delivery_date TIMESTAMPTZ,
+    delivery_time_slot TEXT,
     gift_message TEXT,
+    is_anonymous_gift BOOLEAN NOT NULL DEFAULT false,
+    awaiting_recipient_address BOOLEAN NOT NULL DEFAULT false,
+    recipient_name TEXT,
+    recipient_phone TEXT,
+    recipient_address_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    gift_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    gift_media_url TEXT,
+    gift_media_type TEXT CHECK (gift_media_type IS NULL OR gift_media_type IN ('audio', 'video')),
     payment_method TEXT NOT NULL, -- whatsapp, cliq, cash, stripe
     payment_status TEXT NOT NULL DEFAULT 'pending',
     payment_transaction_id TEXT,
@@ -463,9 +526,34 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('atelier-previews', 'atelier-previews', true)
 ON CONFLICT (id) DO NOTHING;
 
+-- Private gift audio/video; server-side routes issue short-lived signed URLs.
+INSERT INTO storage.buckets (id, name, public, file_size_limit)
+VALUES ('gift-media', 'gift-media', false, 15728640)
+ON CONFLICT (id) DO UPDATE
+SET public = false,
+    file_size_limit = EXCLUDED.file_size_limit;
+
 -- ============================================
 -- RLS POLICIES (Phase 3 Security)
 -- ============================================
+
+-- SECURITY DEFINER helper avoids recursive RLS evaluation on user_roles.
+CREATE OR REPLACE FUNCTION public.is_flore_admin()
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_roles
+    WHERE user_id = auth.uid() AND role = 'admin'
+  );
+$;
+
+REVOKE ALL ON FUNCTION public.is_flore_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_flore_admin() TO anon, authenticated;
 
 -- Enable RLS on all tables
 ALTER TABLE products ENABLE ROW LEVEL SECURITY;
@@ -487,26 +575,26 @@ CREATE POLICY "Products are viewable by everyone" ON products
 
 CREATE POLICY "Products are insertable by admin only" ON products
   FOR INSERT WITH CHECK (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 CREATE POLICY "Products are updatable by admin only" ON products
   FOR UPDATE USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 CREATE POLICY "Products are deletable by admin only" ON products
   FOR DELETE USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
--- Orders: مسجَّل يرى طلباته فقط، أدمن يرى الكل، وزائر (Guest) يرى طلبه عبر الـ id فقط
--- (الـ UUID غير قابل للتخمين عمليًا، وهذا هو أساس حماية رابط "تتبع الطلب" المُرسل للضيوف)
-CREATE POLICY "Users and guests can view their own orders" ON orders
+-- Orders: المستخدم يرى طلباته فقط، والأدمن يرى جميع الطلبات.
+-- Guest tracking and guest uploads use server-side service-role routes;
+-- never expose every guest order through the public anon role.
+CREATE POLICY "Users and admins can view orders" ON orders
   FOR SELECT USING (
-    user_id = auth.uid()
-    OR user_id IS NULL
-    OR EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    ((SELECT auth.uid()) IS NOT NULL AND user_id = (SELECT auth.uid()))
+    OR (SELECT public.is_flore_admin())
   );
 
 CREATE POLICY "Users can create orders" ON orders
@@ -514,26 +602,17 @@ CREATE POLICY "Users can create orders" ON orders
     user_id = auth.uid() OR user_id IS NULL
   );
 
-CREATE POLICY "Admin can update orders" ON orders
-  FOR UPDATE USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
-  );
-
--- السائق المُعيَّن على طلب يقدر يحدّث موقعه وحالته الحية فقط (مسار delivery/update يعتمد على هذا)
-CREATE POLICY "Assigned driver can update delivery info" ON orders
-  FOR UPDATE USING (driver_id = auth.uid());
+CREATE POLICY "Admins and assigned drivers can update orders" ON orders
+  FOR UPDATE
+  USING (public.is_flore_admin() OR driver_id = auth.uid())
+  WITH CHECK (public.is_flore_admin() OR driver_id = auth.uid());
 
 -- Profiles: users can see/update their own
-CREATE POLICY "Users can view own profile" ON profiles
-  FOR SELECT USING (id = auth.uid());
+CREATE POLICY "Users and admins can view profiles" ON profiles
+  FOR SELECT USING (id = auth.uid() OR public.is_flore_admin());
 
 CREATE POLICY "Users can update own profile" ON profiles
   FOR UPDATE USING (id = auth.uid());
-
-CREATE POLICY "Admin can view all profiles" ON profiles
-  FOR SELECT USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
-  );
 
 -- Wishlist: users can CRUD their own
 CREATE POLICY "Users can CRUD own wishlist" ON wishlist
@@ -542,7 +621,7 @@ CREATE POLICY "Users can CRUD own wishlist" ON wishlist
 -- User roles: admin only
 CREATE POLICY "Admin can manage roles" ON user_roles
   FOR ALL USING (
-    EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin')
+    public.is_flore_admin()
   );
 
 -- Push subscriptions: users can manage their own
@@ -552,28 +631,48 @@ CREATE POLICY "Users can manage own subscriptions" ON push_subscriptions
 -- Atelier tables: readable by everyone, writable by admin only
 CREATE POLICY "Flower types are viewable by everyone" ON flower_types
   FOR SELECT USING (true);
-CREATE POLICY "Flower types are writable by admin only" ON flower_types
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+CREATE POLICY "Flower types insert by admin" ON flower_types
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Flower types update by admin" ON flower_types
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Flower types delete by admin" ON flower_types
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Wrap options are viewable by everyone" ON wrap_options
   FOR SELECT USING (true);
-CREATE POLICY "Wrap options are writable by admin only" ON wrap_options
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+CREATE POLICY "Wrap options insert by admin" ON wrap_options
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Wrap options update by admin" ON wrap_options
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Wrap options delete by admin" ON wrap_options
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Vase options are viewable by everyone" ON vase_options
   FOR SELECT USING (true);
-CREATE POLICY "Vase options are writable by admin only" ON vase_options
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+CREATE POLICY "Vase options insert by admin" ON vase_options
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Vase options update by admin" ON vase_options
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Vase options delete by admin" ON vase_options
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Greenery options are viewable by everyone" ON greenery_options
   FOR SELECT USING (true);
-CREATE POLICY "Greenery options are writable by admin only" ON greenery_options
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+CREATE POLICY "Greenery options insert by admin" ON greenery_options
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Greenery options update by admin" ON greenery_options
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Greenery options delete by admin" ON greenery_options
+  FOR DELETE USING (public.is_flore_admin());
 
 CREATE POLICY "Bouquet sizes are viewable by everyone" ON bouquet_sizes
   FOR SELECT USING (true);
-CREATE POLICY "Bouquet sizes are writable by admin only" ON bouquet_sizes
-  FOR ALL USING (EXISTS (SELECT 1 FROM user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+CREATE POLICY "Bouquet sizes insert by admin" ON bouquet_sizes
+  FOR INSERT WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Bouquet sizes update by admin" ON bouquet_sizes
+  FOR UPDATE USING (public.is_flore_admin()) WITH CHECK (public.is_flore_admin());
+CREATE POLICY "Bouquet sizes delete by admin" ON bouquet_sizes
+  FOR DELETE USING (public.is_flore_admin());
 
 -- سجل توليد الصور: يُدار حصراً عبر service role من مسارات السيرفر
 CREATE POLICY "No client access to ai_generation_logs" ON ai_generation_logs

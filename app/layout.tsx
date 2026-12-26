@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { Amiri, Noto_Sans_Arabic, Cormorant } from 'next/font/google'
 import './globals.css'
 import { ThemeProvider } from '@/components/ThemeProvider'
 import { Navbar } from '@/components/Navbar'
@@ -7,28 +6,6 @@ import { BottomNav } from '@/components/BottomNav'
 import { Footer } from '@/components/Footer'
 import { PushNotification } from '@/components/PushNotification'
 import Script from 'next/script'
-
-const amiri = Amiri({
-  subsets: ['arabic'],
-  weight: ['400', '700'],
-  variable: '--font-amiri',
-  display: 'swap',
-})
-
-const noto = Noto_Sans_Arabic({
-  subsets: ['arabic'],
-  weight: ['300', '400', '500', '700'],
-  variable: '--font-noto',
-  display: 'swap',
-})
-
-const display = Cormorant({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  style: ['normal', 'italic'],
-  variable: '--font-display',
-  display: 'swap',
-})
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://flore.jo'),
@@ -41,7 +18,7 @@ export const metadata: Metadata = {
   authors: [{ name: 'FLORÉ Luxury' }],
   creator: 'FLORÉ Luxury',
   publisher: 'FLORÉ Luxury',
-  manifest: '/manifest.json', // الربط الرسمي لملف الـ PWA لمنع تعارض الـ Build
+  manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -105,8 +82,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" suppressHydrationWarning className={`${amiri.variable} ${noto.variable} ${display.variable}`}>
-      {/* تم إفراغ الـ <head> اليدوي لتجنب تحذيرات الـ Console وأخطاء مطابقة الـ Server/Client */}
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
       <body className="font-noto bg-flore-bg text-flore-text-primary min-h-screen">
         <ThemeProvider attribute="data-theme" defaultTheme="system" enableSystem>
           <Navbar />
@@ -116,7 +92,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <PushNotification />
         </ThemeProvider>
 
-        {/* Schema.org Structured Data */}
         <Script
           id="schema-org"
           type="application/ld+json"
@@ -157,5 +132,3 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     </html>
   )
 }
-
-

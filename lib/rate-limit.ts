@@ -1,6 +1,7 @@
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
 import { NextResponse } from 'next/server'
+import { createServiceClient } from '@/lib/supabase/service'
 
 // يعمل فقط إذا توفّرت بيانات اعتماد Upstash **بصيغة صحيحة**. أي قيمة placeholder
 // (مثل "...") من .env.example يجب أن تُتجاهل بصمت بدل تفجير البناء بـ invalid URL.
@@ -26,14 +27,12 @@ const redis =
           })
         : null
 
-if (!redis && process.env.NODE_ENV === 'production' && upstashUrl) {
-    console.warn(
-        '[rate-limit] ⚠️ UPSTASH_REDIS_REST_URL موجودة لكنها غير صالحة — تم تجاوزها. تحديد معدل الطلبات معطّل!'
-    )
-} else if (!redis && process.env.NODE_ENV === 'production') {
-    console.warn(
-        '[rate-limit] ⚠️ UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN غير مضبوطة — تحديد معدل الطلبات معطّل بالإنتاج!'
-    )
+if (
+    !redis &&
+    process.env.NODE_ENV === 'production' &&
+    (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY)
+) {
+    console.error('[rate-limit] No Redis or Supabase service credentials are configured; protected requests will fail closed.')
 }
 
 // حدود مختلفة حسب حساسية المسار
@@ -64,12 +63,10 @@ export async function checkRateLimit(
 ): Promise<NextResponse | null> {
     const limiter = limiters[tier]
 
-    // Fail-open إذا Redis غير مُهيأ (بيئة تطوير محلي بدون مفاتيح Upstash)
-    if (!limiter) return null
+    if (limiter) {
+        const { success, limit, remaining, reset } = await limiter.limit(identifier)
+        if (success) return null
 
-    const { success, limit, remaining, reset } = await limiter.limit(identifier)
-
-    if (!success) {
         return NextResponse.json(
             { error: 'Too many requests. Please try again later.' },
             {
@@ -83,17 +80,58 @@ export async function checkRateLimit(
         )
     }
 
-    return null
+    // Supabase provides an atomic fixed-window fallback when Upstash is absent.
+    try {
+        const supabase = createServiceClient()
+        const { data, error } = await supabase.rpc('consume_api_rate_limit', {
+            p_identifier: identifier || 'unknown',
+            p_tier: tier,
+        })
+        if (error) throw error
+
+        const result = Array.isArray(data) ? data[0] : data
+        if (!result) throw new Error('Rate limit RPC returned no result')
+        if (result.allowed) return null
+
+        const resetAt = Number(result.reset_at)
+        const retryAfter = Math.max(1, resetAt - Math.floor(Date.now() / 1000))
+        return NextResponse.json(
+            { error: 'Too many requests. Please try again later.' },
+            {
+                status: 429,
+                headers: {
+                    'Retry-After': retryAfter.toString(),
+                    'X-RateLimit-Limit': String(result.limit_count),
+                    'X-RateLimit-Remaining': String(result.remaining),
+                    'X-RateLimit-Reset': String(resetAt),
+                },
+            }
+        )
+    } catch (error) {
+        console.error('[rate-limit] Database fallback failed:', error)
+        if (process.env.NODE_ENV === 'production') {
+            return NextResponse.json(
+                { error: 'Request protection is temporarily unavailable. Please try again later.' },
+                { status: 503 }
+            )
+        }
+        // Local development can proceed without rate-limit credentials.
+        return null
+    }
 }
 
 /** استخراج عنوان IP الحقيقي للعميل خلف بروكسي Vercel */
 export function getClientIp(request: Request): string {
+    // Prefer the platform-set single-hop address; never trust a client-supplied first X-Forwarded-For value.
+    const realIp = request.headers.get('x-real-ip')
+    if (realIp) return realIp.trim()
+
     const forwardedFor = request.headers.get('x-forwarded-for')
-    if (forwardedFor) return forwardedFor.split(',')[0].trim()
-    return request.headers.get('x-real-ip') || 'unknown'
+    if (forwardedFor) return forwardedFor.split(',').pop()?.trim() || 'unknown'
+    return 'unknown'
 }
 
-/** True only when the distributed limiter is available; AI routes use this to fail closed in production. */
+/** True when either Upstash or the Supabase database fallback is available. */
 export function isRateLimitConfigured(): boolean {
-    return redis !== null
+    return redis !== null || Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
 }

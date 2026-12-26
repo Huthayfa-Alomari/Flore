@@ -14,10 +14,10 @@ interface Message {
 }
 
 const quickQuestions = [
+  'اقترح هدية أنيقة بميزانية 25 ديناراً',
   'ما أفضل بوكيه لمناسبة الخطوبة؟',
-  'كيف أعتني بالورود المحفوظة؟',
-  'ما مدة التوصيل في عمّان؟',
-  'هل يوجد خصم للطلبات الكبيرة؟',
+  'أريد هدية بألوان هادئة وفاتحة',
+  'ما الفرق بين الورد الطازج والمحفوظ؟',
 ]
 
 export default function AIAssistantPage() {
@@ -61,8 +61,11 @@ export default function AIAssistantPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: [
-            ...messages.map(m => ({ role: m.role, content: m.content })),
-            { role: 'user', content },
+            ...messages
+              .filter((message) => message.id !== 'welcome')
+              .slice(-9)
+              .map((message) => ({ role: message.role, content: message.content })),
+            { role: 'user', content: content.trim().slice(0, 1000) },
           ],
         }),
       })
@@ -72,12 +75,18 @@ export default function AIAssistantPage() {
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: data.reply || 'عذراً، حدث خطأ. يرجى المحاولة مرة أخرى.',
+        content: response.ok && typeof data.reply === 'string'
+          ? data.reply
+          : data.error === 'Unauthorized'
+            ? 'يرجى تسجيل الدخول لاستخدام المساعد الذكي.'
+            : response.status === 429
+              ? 'وصلت إلى الحد المؤقت لاستخدام المساعد. حاول مرة أخرى لاحقاً.'
+              : 'تعذر إكمال الطلب حالياً. يرجى المحاولة مرة أخرى.',
         timestamp: new Date(),
       }
 
       setMessages((prev) => [...prev, assistantMessage])
-    } catch (error) {
+    } catch {
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
@@ -85,9 +94,9 @@ export default function AIAssistantPage() {
         timestamp: new Date(),
       }
       setMessages((prev) => [...prev, errorMessage])
+    } finally {
+      setIsLoading(false)
     }
-
-    setIsLoading(false)
   }
 
   const handleSubmit = (e: React.FormEvent) => {
