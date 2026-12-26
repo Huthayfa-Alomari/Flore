@@ -9,6 +9,7 @@ import type { Product } from '@/types'
 import { useCart } from '@/lib/store/cart-store'
 import { useWishlist } from '@/lib/store/wishlist-store'
 import { notifyAddedToCart } from '@/lib/toast-cart'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { EASE_FLORE } from '@/components/ui/Reveal'
@@ -23,12 +24,14 @@ export function ProductCard({ product }: ProductCardProps) {
   const wishlistHas = useWishlist((state) => state.has)
   const toggleWishlist = useWishlist((state) => state.toggle)
   const [mounted, setMounted] = useState(false)
+  const { t, lang } = useLanguage()
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
   const isWishlisted = mounted ? wishlistHas(product.id) : false
+  const displayName = lang === 'en' ? (product.name_en || product.name) : product.name
 
   return (
     <motion.article
@@ -42,12 +45,12 @@ export function ProductCard({ product }: ProductCardProps) {
         {/* الصورة */}
         <Link
           href={`/product/${product.id}`}
-          aria-label={product.name}
+          aria-label={displayName}
           className="relative block aspect-[4/5] overflow-hidden cursor-pointer"
         >
           <Image
             src={product.image}
-            alt={product.name}
+            alt={displayName}
             fill
             className="object-cover transition-transform duration-700 ease-flore group-hover:scale-105"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
@@ -77,15 +80,15 @@ export function ProductCard({ product }: ProductCardProps) {
         {/* المحتوى */}
         <div className="p-5 space-y-4">
           <Link href={`/product/${product.id}`} className="block cursor-pointer">
-            <h3 className="font-amiri text-xl font-bold text-flore-text-primary line-clamp-1 transition-colors duration-200 group-hover:text-flore-primary">
-              {product.name}
+            <h3 className="font-amiri text-xl font-bold text-flore-text-primary line-clamp-1 transition-colors duration-200 group-hover:text-flore-primary" dir="auto">
+              {displayName}
             </h3>
           </Link>
 
           <div className="flex items-center justify-between">
             <span className="text-[15px] font-medium text-flore-text-primary">
               <span className="flore-price" dir="ltr">{formatPrice(product.price, '')}</span>
-              <span className="text-flore-text-secondary text-sm mr-1">د.أ</span>
+              <span className="text-flore-text-secondary text-sm mr-1">{t('common.currency')}</span>
             </span>
           </div>
 
@@ -95,17 +98,21 @@ export function ProductCard({ product }: ProductCardProps) {
               className="flex-1 gap-2"
               onClick={() => {
                 addItem({ product, quantity: 1 })
-                notifyAddedToCart(product.name)
+                notifyAddedToCart(t('toast.added', { name: displayName }), t('toast.viewCart'))
               }}
             >
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-              أضف للسلة
+              {t('card.addToCart')}
             </Button>
 
             <Button
               variant={isWishlisted ? 'secondary' : 'outline'}
               size="icon"
-              aria-label={isWishlisted ? `إزالة ${product.name} من المفضلة` : `إضافة ${product.name} إلى المفضلة`}
+              aria-label={
+                isWishlisted
+                  ? t('card.wishlist.remove', { name: displayName })
+                  : t('card.wishlist.add', { name: displayName })
+              }
               aria-pressed={isWishlisted}
               onClick={() => toggleWishlist(product.id)}
             >
@@ -117,7 +124,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
             {product.ar_enabled && (
               <Link href={`/ar?product=${product.id}`}>
-                <Button variant="outline" size="icon" aria-label="تجربة AR">
+                <Button variant="outline" size="icon" aria-label={t('card.ar')}>
                   <ScanEye className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </Link>
