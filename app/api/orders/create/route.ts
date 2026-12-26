@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
     type FlowerRow = { id: string; name: string; name_ar: string | null; price: number; image: string | null; in_stock: boolean }
     type GreeneryRow = { id: string; name: string; name_ar: string | null; price: number; in_stock: boolean }
     type ContainerRow = { id: string; name: string; name_ar: string | null; price: number; in_stock: boolean }
-    type SizeRow = { key: string; label_ar: string; price_multiplier: number }
+    type SizeRow = { key: string; label_ar: string; price_multiplier: number; stem_count: number }
 
     let flowerMap = new Map<string, FlowerRow>()
     let greeneryMap = new Map<string, GreeneryRow>()
@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
                 ? supabase.from('vase_options').select('id, name, name_ar, price, in_stock').in('id', allContainerIds)
                 : Promise.resolve({ data: [], error: null }),
             allSizeKeys.length
-                ? supabase.from('bouquet_sizes').select('key, label_ar, price_multiplier').in('key', allSizeKeys)
+                ? supabase.from('bouquet_sizes').select('key, label_ar, price_multiplier, stem_count').in('key', allSizeKeys)
                 : Promise.resolve({ data: [], error: null }),
         ])
 
@@ -234,6 +234,18 @@ export async function POST(request: NextRequest) {
             const sizeKey = item.bouquet_selection!.sizeKey
             if (sizeKey && !sizeMap.has(sizeKey)) {
                 return NextResponse.json({ error: `Bouquet size "${sizeKey}" not found` }, { status: 400 })
+            }
+            if (sizeKey) {
+                const size = sizeMap.get(sizeKey)!
+                const selectedStemCount = item.bouquet_selection!.flowers.reduce(
+                    (sum, flower) => sum + flower.qty,
+                    0
+                )
+                if (selectedStemCount !== Number(size.stem_count)) {
+                    return NextResponse.json({
+                        error: `Bouquet size "${sizeKey}" requires exactly ${size.stem_count} flower stems`,
+                    }, { status: 400 })
+                }
             }
         }
     }
