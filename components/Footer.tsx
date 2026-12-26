@@ -62,7 +62,7 @@ export function Footer() {
                 <MapPin className="h-[15px] w-[15px] shrink-0 text-flore-sage" />
                 <span>الأردن — عمّان والزرقاء</span>
               </div>
-              <p className="text-flore-text-secondary/80 text-xs leading-6">
+              <p className="text-flore-text-secondary text-xs leading-6">
                 نوفر خدمة التوصيل الخاص بسيارات مبردة لضمان سلامة وانتعاش الزهور.
               </p>
             </div>
@@ -73,10 +73,10 @@ export function Footer() {
       {/* خط الحقوق */}
       <div className="border-t border-flore-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="text-flore-text-secondary/70 text-xs">
+          <p className="text-flore-text-secondary text-xs">
             © {currentYear} Floré — جميع الحقوق محفوظة
           </p>
-          <p className="text-flore-text-secondary/50 text-[11px]">
+          <p className="text-flore-text-secondary text-[11px]">
             صُمم بعناية في الأردن
             <span className="inline-block w-1 h-1 rounded-full bg-flore-gold-dark mx-2 align-middle" />
             <span className="font-display italic">Luxury in every detail</span>

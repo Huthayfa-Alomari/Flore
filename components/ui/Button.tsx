@@ -57,10 +57,11 @@ export function Button({
   }
 
   const sizes = {
-    sm: 'px-4 py-1.5 text-xs',
-    md: 'px-5 py-2.5 text-sm',
-    lg: 'px-8 py-3.5 text-base',
-    icon: 'h-9 w-9',
+    // Touch targets ≥44px (iOS HIG / Material guidance) on every interactive size
+    sm: 'px-4 py-2 text-xs min-h-11',
+    md: 'px-5 py-2.5 text-sm min-h-11',
+    lg: 'px-8 py-3.5 text-base min-h-[52px]',
+    icon: 'h-11 w-11',
   }
 
   return (
