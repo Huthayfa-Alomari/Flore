@@ -500,19 +500,21 @@ INSERT INTO wrap_options (name, name_ar, price, color, in_stock) VALUES
 ('Silk Ribbon Wrap', 'تغليف حرير', 6.00, '#0D5C63', true),
 ('Luxury Box', 'صندوق فاخر', 10.00, '#E7D8B9', true);
 
+-- Reference images: Unsplash License. These are visual references, not guaranteed supplier SKUs.
 INSERT INTO vase_options (name, name_ar, price, image, in_stock) VALUES
-('Classic Glass Vase', 'مزهرية زجاجية كلاسيكية', 8.00, '', true),
-('Ceramic Vase', 'مزهرية سيراميك', 12.00, '', true),
-('No Vase', 'بدون مزهرية', 0.00, '', true);
+('Classic Glass Vase', 'مزهرية زجاجية كلاسيكية', 8.00, 'https://images.unsplash.com/photo-1578500383798-3255e44ab1c3?auto=format&fit=crop&w=1200&q=80', true),
+('Ceramic Vase', 'مزهرية سيراميك', 12.00, 'https://images.unsplash.com/photo-1617076678835-82040043ce2f?auto=format&fit=crop&w=1200&q=80', true),
+('No Vase', 'بدون مزهرية', 0.00, 'https://images.unsplash.com/photo-1710505235775-fe00c617d95a?auto=format&fit=crop&w=1200&q=80', true);
 
--- بيانات الأخضريات الأولية
-INSERT INTO greenery_options (name, name_ar, price, in_stock) VALUES
-('Eucalyptus', 'أوكاليبتوس (اليوكالبتوس)', 2.00, true),
-('Ruscus', 'روكسس (أسل إيطالي)', 2.50, true),
-('Baby''s Breath (Gypsophila)', 'خمسينة (نفلة)', 1.50, true),
-('Leatherleaf Fern', 'سرخس الجلد', 1.00, true),
-('Italian Ruscus', 'روكسس إيطالي فاخر', 3.00, true),
-('Pittosporum', 'بيتوسبورم (خروع الجبل)', 1.50, true);
+-- Botanical reference images: Unsplash License, Pexels License, and Wikimedia CC0 1.0.
+-- Ruscus image: Wikimedia Commons, author fotokoci, CC0 1.0 Public Domain.
+INSERT INTO greenery_options (name, name_ar, price, image, in_stock) VALUES
+('Eucalyptus', 'أوكاليبتوس (اليوكالبتوس)', 2.00, 'https://images.unsplash.com/photo-1780599894712-b95e6635f330?auto=format&fit=crop&w=1200&q=80', true),
+('Ruscus', 'روكسس (أسل إيطالي)', 2.50, 'https://upload.wikimedia.org/wikipedia/commons/0/07/Ruscus_aculeatus%2C_Ladispoli%2C_Italia_%2816315456018%29.jpg', true),
+('Baby''s Breath (Gypsophila)', 'خمسينة (نفلة)', 1.50, 'https://images.unsplash.com/photo-1793159438547-f58be1587b1a?auto=format&fit=crop&w=1200&q=80', true),
+('Leatherleaf Fern', 'سرخس الجلد', 1.00, 'https://images.unsplash.com/photo-1592405747857-06c6b9907577?auto=format&fit=crop&w=1200&q=80', true),
+('Italian Ruscus', 'روكسس إيطالي فاخر', 3.00, 'https://upload.wikimedia.org/wikipedia/commons/0/07/Ruscus_aculeatus%2C_Ladispoli%2C_Italia_%2816315456018%29.jpg', true),
+('Pittosporum', 'بيتوسبورم (خروع الجبل)', 1.50, 'https://images.pexels.com/photos/11257587/pexels-photo-11257587.jpeg?auto=compress&cs=tinysrgb&w=1200', true);
 
 -- بيانات أحجام الباقات الأولية
 INSERT INTO bouquet_sizes (key, label_ar, desc_ar, stem_count, price_multiplier, sort_order) VALUES
