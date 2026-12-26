@@ -4,6 +4,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import sharp from 'sharp'
+import { selectAtelierReferences, type AtelierReference } from '@/lib/atelier/ai-references'
 
 export const maxDuration = 60
 
@@ -33,30 +34,105 @@ const FLOWER_VISUALS: Record<string, string> = {
   Lavender: 'violet lavender sprigs',
 }
 
-type FlowerRow = { id: string; name: string; color: string | null; image: string | null }
-type GreeneryRow = { id: string; name: string }
+type FlowerRow = {
+  id: string
+  name: string
+  name_ar: string | null
+  color: string | null
+  image: string | null
+  in_stock: boolean
+}
+type GreeneryRow = {
+  id: string
+  name: string
+  name_ar: string | null
+  image: string | null
+  in_stock: boolean
+}
+type ContainerRow = {
+  id: string
+  name: string
+  name_ar: string | null
+  container_type: string | null
+  image: string | null
+  in_stock: boolean
+}
+type SizeRow = {
+  key: string
+  label_ar: string
+  stem_count: number
+}
 
 function describeFlower(name: string, qty: number, color: string | null) {
   const visual = FLOWER_VISUALS[name]
   return visual ? `${qty} ${visual}` : `${qty} ${name} flowers${color ? ` in ${color}` : ''}`
 }
 
-function buildPrompt(flowerDesc: string, greeneryDesc: string, containerDesc: string, sizeKey?: string) {
+function buildPrompt(
+  flowerDesc: string,
+  greeneryDesc: string,
+  containerDesc: string,
+  sizeDescription?: string
+) {
   return [
-    `Create a photorealistic luxury florist arrangement of ${flowerDesc}`,
-    greeneryDesc ? `accented with ${greeneryDesc}` : '',
-    `arranged in ${containerDesc}${sizeKey ? `, ${sizeKey} size` : ''}, hand-crafted by a master florist.`,
-    'When reference photos are attached, preserve the exact flower variety, petal shape, and color tone shown.',
-    'High-end editorial product photography, 85mm lens, soft diffused studio light, warm ivory background, realistic botanical detail, subtle natural shadows.',
-    'No text, no logo, no watermark, no people, no hands, no extra bouquets.',
+    `Create one photorealistic luxury florist arrangement using exactly these selected flowers: ${flowerDesc}.`,
+    greeneryDesc
+      ? `Include the selected greenery: ${greeneryDesc}. Keep its leaf shape and natural green tone.`
+      : 'Do not add prominent greenery that was not selected.',
+    `Present the arrangement in this exact selected container: ${containerDesc}.`,
+    sizeDescription ? `Bouquet size: ${sizeDescription}.` : '',
+    'The attached reference images are category-labelled. Use each flower reference only to match its flower variety, petal shape and colour; use the greenery reference to match foliage; use the container reference to match the vessel or wrapping silhouette and material.',
+    'Do not replace the selected flower varieties, greenery or container with visually similar alternatives. Do not invent a different container. Preserve the selected palette and proportions as closely as possible.',
+    'High-end editorial product photography, complete arrangement fully visible, centered composition, 85mm lens, soft diffused studio light, warm ivory background, realistic botanical detail, subtle natural shadows.',
+    'No text, no logo, no watermark, no people, no hands, no extra bouquets, no split panels, no collage.',
   ].filter(Boolean).join(' ')
 }
 
-async function generateWithOpenRouter(prompt: string, refImages: string[]): Promise<Buffer | null> {
+function getAllowedReferenceHosts() {
+  const hosts = new Set([
+    'images.unsplash.com',
+    'plus.unsplash.com',
+    'i.pinimg.com',
+    'images.pexels.com',
+  ])
+
+  try {
+    const supabaseHost = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').hostname
+    if (supabaseHost) hosts.add(supabaseHost)
+  } catch {
+    // Missing or invalid Supabase URL is handled by the route's config guard.
+  }
+
+  for (const entry of (process.env.ATELIER_AI_REFERENCE_HOSTS || '').split(',')) {
+    const value = entry.trim()
+    if (!value) continue
+    try {
+      hosts.add(new URL(value.includes('://') ? value : `https://${value}`).hostname)
+    } catch {
+      // Ignore malformed optional host entries.
+    }
+  }
+
+  return [...hosts]
+}
+
+async function generateWithOpenRouter(
+  prompt: string,
+  references: AtelierReference[]
+): Promise<Buffer | null> {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey || apiKey.includes('...')) return null
   const content: Array<Record<string, unknown>> = [{ type: 'text', text: prompt }]
-  for (const url of refImages.slice(0, 3)) content.push({ type: 'image_url', image_url: { url } })
+  for (const reference of references.slice(0, 3)) {
+    content.push({
+      type: 'text',
+      text: `REFERENCE CATEGORY: ${reference.purpose}. Selected item: ${reference.label}. Match this item's appearance only.`,
+    })
+    content.push({
+      type: 'image_url',
+      image_url: { url: reference.url },
+    })
+  }
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 45_000)
@@ -149,7 +225,111 @@ export async function POST(request: NextRequest) {
   const { flowers, greenery = [], containerId, sizeKey } = parsed.data
   const serviceClient = createServiceClient()
 
-  // Atomic reservation prevents concurrent requests from bypassing the five-per-day quota.
+  const flowerIds = flowers.map((flower) => flower.id)
+  const greeneryIds = greenery.map((item) => item.id)
+
+  if (
+    new Set(flowerIds).size !== flowerIds.length ||
+    new Set(greeneryIds).size !== greeneryIds.length
+  ) {
+    return NextResponse.json({ error: 'لا تكرر المكوّن نفسه في الاختيارات.' }, { status: 400 })
+  }
+
+  const [flowersRes, greeneryRes, containerRes, sizeRes] = await Promise.all([
+    serviceClient
+      .from('flower_types')
+      .select('id, name, name_ar, color, image, in_stock')
+      .in('id', flowerIds),
+    greeneryIds.length
+      ? serviceClient
+          .from('greenery_options')
+          .select('id, name, name_ar, image, in_stock')
+          .in('id', greeneryIds)
+      : Promise.resolve({ data: [] as GreeneryRow[], error: null }),
+    containerId
+      ? serviceClient
+          .from('vase_options')
+          .select('id, name, name_ar, container_type, image, in_stock')
+          .eq('id', containerId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    sizeKey
+      ? serviceClient
+          .from('bouquet_sizes')
+          .select('key, label_ar, stem_count')
+          .eq('key', sizeKey)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
+
+  const flowerRows = (flowersRes.data || []) as FlowerRow[]
+  const greeneryRows = (greeneryRes.data || []) as GreeneryRow[]
+  const containerRow = (containerRes.data || null) as ContainerRow | null
+  const sizeRow = (sizeRes.data || null) as SizeRow | null
+
+  if (flowersRes.error || flowerRows.length !== new Set(flowerIds).size) {
+    return NextResponse.json({ error: 'اختيار الزهور غير صالح أو لم يعد متاحًا.' }, { status: 400 })
+  }
+  if (flowerRows.some((flower) => !flower.in_stock)) {
+    return NextResponse.json({ error: 'إحدى الزهور المختارة لم تعد متاحة.' }, { status: 409 })
+  }
+  if (greeneryRes.error || greeneryRows.length !== new Set(greeneryIds).size) {
+    return NextResponse.json({ error: 'اختيار الخضرة غير صالح أو لم يعد متاحًا.' }, { status: 400 })
+  }
+  if (greeneryRows.some((item) => !item.in_stock)) {
+    return NextResponse.json({ error: 'إحدى اللمسات الخضراء لم تعد متاحة.' }, { status: 409 })
+  }
+  if (containerId && (containerRes.error || !containerRow)) {
+    return NextResponse.json({ error: 'طريقة التقديم المختارة غير صالحة.' }, { status: 400 })
+  }
+  if (containerRow && !containerRow.in_stock) {
+    return NextResponse.json({ error: 'طريقة التقديم المختارة لم تعد متاحة.' }, { status: 409 })
+  }
+  if (sizeKey && (sizeRes.error || !sizeRow)) {
+    return NextResponse.json({ error: 'حجم الباقة المختار غير صالح.' }, { status: 400 })
+  }
+
+  const flowerDesc = flowers.map((selected) => {
+    const row = flowerRows.find((flower) => flower.id === selected.id)!
+    return describeFlower(row.name, selected.qty, row.color)
+  }).join(', ')
+
+  const greeneryDesc = greenery.map((selected) => {
+    const row = greeneryRows.find((item) => item.id === selected.id)!
+    return `${selected.qty} ${row.name}`
+  }).join(', ')
+
+  const containerType = containerRow?.container_type || 'wrap'
+  const containerDesc = containerRow
+    ? `${containerRow.name} — ${CONTAINER_PROMPT_LABELS[containerType] || 'selected flower container'}`
+    : CONTAINER_PROMPT_LABELS.wrap
+  const sizeDescription = sizeRow
+    ? `${sizeRow.label_ar}, ${sizeRow.stem_count} stems`
+    : sizeKey
+
+  const prompt = buildPrompt(flowerDesc, greeneryDesc, containerDesc, sizeDescription)
+  const referenceImages = selectAtelierReferences({
+    flowers: flowerRows.map((flower) => ({
+      url: flower.image,
+      label: flower.name_ar || flower.name,
+      purpose: 'flower' as const,
+    })),
+    greenery: greeneryRows.map((item) => ({
+      url: item.image,
+      label: item.name_ar || item.name,
+      purpose: 'greenery' as const,
+    })),
+    container: containerRow
+      ? {
+          url: containerRow.image,
+          label: containerRow.name_ar || containerRow.name,
+          purpose: 'container' as const,
+        }
+      : null,
+  }, getAllowedReferenceHosts())
+
+  // Validate all selected ingredients before reserving quota. Invalid or out-of-stock
+  // selections should not consume one of the customer's daily AI previews.
   const { data: remaining, error: quotaError } = await serviceClient.rpc('claim_ai_generation', {
     p_identifier: identifier,
     p_daily_limit: DAILY_LIMIT,
@@ -161,38 +341,6 @@ export async function POST(request: NextRequest) {
   if (remaining < 0) {
     return NextResponse.json({ error: 'وصلت للحد الأقصى من المعاينات اليوم، حاول غدًا 🌸', remaining: 0 }, { status: 429 })
   }
-
-  const flowerIds = flowers.map((flower) => flower.id)
-  const greeneryIds = greenery.map((item) => item.id)
-  const [flowersRes, greeneryRes, containerRes] = await Promise.all([
-    supabase.from('flower_types').select('id, name, color, image').in('id', flowerIds),
-    greeneryIds.length
-      ? supabase.from('greenery_options').select('id, name').in('id', greeneryIds)
-      : Promise.resolve({ data: [] as GreeneryRow[] }),
-    containerId
-      ? supabase.from('vase_options').select('id, name, container_type').eq('id', containerId).single()
-      : Promise.resolve({ data: null }),
-  ])
-
-  const flowerRows = (flowersRes.data || []) as FlowerRow[]
-  if (flowersRes.error || flowerRows.length !== new Set(flowerIds).size) {
-    return NextResponse.json({ error: 'اختيار الزهور غير صالح أو لم يعد متاحًا.' }, { status: 400 })
-  }
-
-  const flowerDesc = flowers.map((selected) => {
-    const row = flowerRows.find((flower) => flower.id === selected.id)!
-    return describeFlower(row.name, selected.qty, row.color)
-  }).join(', ')
-  const greeneryRows = (greeneryRes.data || []) as GreeneryRow[]
-  const greeneryDesc = greenery.map((selected) => {
-    const row = greeneryRows.find((item) => item.id === selected.id)
-    return row ? `${selected.qty} ${row.name}` : null
-  }).filter(Boolean).join(', ')
-
-  const containerType = (containerRes.data as { container_type?: string } | null)?.container_type
-  const containerDesc = containerType ? CONTAINER_PROMPT_LABELS[containerType] || 'a bouquet wrap' : 'a bouquet wrap'
-  const prompt = buildPrompt(flowerDesc, greeneryDesc, containerDesc, sizeKey)
-  const referenceImages = [...new Set(flowerRows.map((flower) => flower.image).filter((url): url is string => !!url && url.startsWith('https://')))]
 
   let imageBuffer = await generateWithOpenRouter(prompt, referenceImages)
   if (!imageBuffer) {
