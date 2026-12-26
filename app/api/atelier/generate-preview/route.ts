@@ -170,20 +170,48 @@ async function generateWithOpenRouter(
   }
 }
 
-async function generateWithPollinations(prompt: string): Promise<Buffer> {
+async function generateWithPollinations(
+  prompt: string,
+  references: AtelierReference[]
+): Promise<Buffer> {
   const seed = Math.floor(Math.random() * 1_000_000)
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=704&height=1024&seed=${seed}&nologo=true`
+  const referenceUrls = references.slice(0, 3).map((reference) => reference.url)
+  const model = referenceUrls.length > 0 ? 'gptimage' : 'flux'
+  const imageQuery = referenceUrls.length
+    ? `&image=${referenceUrls.map(encodeURIComponent).join(',')}`
+    : ''
+  const referer = (() => {
+    try {
+      return new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://flore.jo').origin
+    } catch {
+      return 'https://flore.jo'
+    }
+  })()
+  const url =
+    `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 1_600))}/?model=${model}` +
+    `${imageQuery}&width=1024&height=1024&seed=${seed}` +
+    '&nologo=true&enhance=true&referer=flore-atelier'
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 40_000)
   try {
-    const response = await fetch(url, { signal: controller.signal })
-    if (!response.ok || (response.headers.get('content-type') || '').includes('json')) {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'image/*',
+        Referer: referer,
+        'User-Agent': 'FLORE-Atelier/1.0',
+      },
+    })
+    const contentType = response.headers.get('content-type') || ''
+    if (!response.ok || !contentType.startsWith('image/')) {
       throw new Error(`Image fallback failed with status ${response.status}`)
     }
     const length = Number(response.headers.get('content-length') || 0)
-    if (length > 15 * 1024 * 1024) throw new Error('Generated image is too large')
+    if (length > 12 * 1024 * 1024) throw new Error('Generated image is too large')
     const buffer = Buffer.from(await response.arrayBuffer())
-    if (buffer.length > 15 * 1024 * 1024) throw new Error('Generated image is too large')
+    if (buffer.length === 0 || buffer.length > 12 * 1024 * 1024) {
+      throw new Error('Generated image is too large')
+    }
     return buffer
   } finally {
     clearTimeout(timeout)
@@ -304,21 +332,27 @@ export async function POST(request: NextRequest) {
     ? `${containerRow.name} — ${CONTAINER_PROMPT_LABELS[containerType] || 'selected flower container'}`
     : CONTAINER_PROMPT_LABELS.wrap
   const sizeDescription = sizeRow
-    ? `${sizeRow.label_ar}, ${sizeRow.stem_count} stems`
+    ? `${sizeRow.stem_count} stems, ${sizeKey || 'selected'} size`
     : sizeKey
 
   const prompt = buildPrompt(flowerDesc, greeneryDesc, containerDesc, sizeDescription)
   const referenceImages = selectAtelierReferences({
-    flowers: flowerRows.map((flower) => ({
-      url: flower.image,
-      label: flower.name_ar || flower.name,
-      purpose: 'flower' as const,
-    })),
-    greenery: greeneryRows.map((item) => ({
-      url: item.image,
-      label: item.name_ar || item.name,
-      purpose: 'greenery' as const,
-    })),
+    flowers: [...flowers]
+      .sort((left, right) => right.qty - left.qty)
+      .map((selected) => flowerRows.find((flower) => flower.id === selected.id))
+      .filter((flower): flower is FlowerRow => Boolean(flower))
+      .map((flower) => ({
+        url: flower.image,
+        label: flower.name_ar || flower.name,
+        purpose: 'flower' as const,
+      })),
+    greenery: greenery.map((selected) => greeneryRows.find((item) => item.id === selected.id))
+      .filter((item): item is GreeneryRow => Boolean(item))
+      .map((item) => ({
+        url: item.image,
+        label: item.name_ar || item.name,
+        purpose: 'greenery' as const,
+      })),
     container: containerRow
       ? {
           url: containerRow.image,
@@ -345,7 +379,7 @@ export async function POST(request: NextRequest) {
   let imageBuffer = await generateWithOpenRouter(prompt, referenceImages)
   if (!imageBuffer) {
     try {
-      imageBuffer = await generateWithPollinations(prompt)
+      imageBuffer = await generateWithPollinations(prompt, referenceImages)
     } catch (error) {
       console.error('[atelier] Fallback image generation failed:', error instanceof Error ? error.message : 'unknown')
       return NextResponse.json({ error: 'تعذر توليد الصورة الآن. حاول مرة أخرى لاحقًا.' }, { status: 502 })
