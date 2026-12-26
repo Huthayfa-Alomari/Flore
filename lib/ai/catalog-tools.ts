@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { SupabaseClient as SupabaseClientType } from '@supabase/supabase-js'
 
 const ProductCategorySchema = z.enum([
   'bouquets',
@@ -62,9 +63,7 @@ export const catalogToolDefinitions = [
   },
 ] as const
 
-type SupabaseClient = {
-  from: (table: 'products') => any
-}
+type SupabaseClient = SupabaseClientType
 
 export async function executeCatalogTool(
   supabase: SupabaseClient,
@@ -76,13 +75,15 @@ export async function executeCatalogTool(
     if (!parsed.success) return { error: 'Invalid search parameters.' }
 
     const filters = parsed.data
+    const searchTerm = filters.query.replace(/[%_]/g, '').trim()
+    if (searchTerm.length < 2) return { count: 0, products: [] }
     const fields = ['name', 'name_en', 'description'] as const
     const results = await Promise.all(fields.map(async (field) => {
       let query = supabase
         .from('products')
         .select('id, name, name_en, category, price, currency, image, description, in_stock')
         .eq('in_stock', true)
-        .ilike(field, `%${filters.query}%`)
+        .ilike(field, `%${searchTerm}%`)
         .order('created_at', { ascending: false })
         .limit(5)
 
