@@ -1,11 +1,13 @@
 'use client'
 
+import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { ShoppingBag, ScanEye } from 'lucide-react'
+import { ShoppingBag, ScanEye, Heart } from 'lucide-react'
 import type { Product } from '@/types'
 import { useCart } from '@/lib/store/cart-store'
+import { useWishlist } from '@/lib/store/wishlist-store'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { EASE_FLORE } from '@/components/ui/Reveal'
@@ -17,6 +19,15 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const addItem = useCart((state) => state.addItem)
+  const wishlistHas = useWishlist((state) => state.has)
+  const toggleWishlist = useWishlist((state) => state.toggle)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  const isWishlisted = mounted ? wishlistHas(product.id) : false
 
   return (
     <motion.article
@@ -83,14 +94,27 @@ export function ProductCard({ product }: ProductCardProps) {
               className="flex-1 gap-2"
               onClick={() => addItem({ product, quantity: 1 })}
             >
-              <ShoppingBag className="h-4 w-4" />
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
               أضف للسلة
+            </Button>
+
+            <Button
+              variant={isWishlisted ? 'secondary' : 'outline'}
+              size="icon"
+              aria-label={isWishlisted ? `إزالة ${product.name} من المفضلة` : `إضافة ${product.name} إلى المفضلة`}
+              aria-pressed={isWishlisted}
+              onClick={() => toggleWishlist(product.id)}
+            >
+              <Heart
+                className={`h-4 w-4 ${isWishlisted ? 'fill-current text-flore-primary' : ''}`}
+                aria-hidden="true"
+              />
             </Button>
 
             {product.ar_enabled && (
               <Link href={`/ar?product=${product.id}`}>
                 <Button variant="outline" size="icon" aria-label="تجربة AR">
-                  <ScanEye className="h-4 w-4" />
+                  <ScanEye className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </Link>
             )}
