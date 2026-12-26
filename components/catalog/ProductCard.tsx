@@ -9,6 +9,7 @@ import type { Product } from '@/types'
 import { useCart } from '@/lib/store/cart-store'
 import { useWishlist } from '@/lib/store/wishlist-store'
 import { notifyAddedToCart } from '@/lib/toast-cart'
+import { preloadARViewer } from '@/lib/preload-ar'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -123,7 +124,11 @@ export function ProductCard({ product }: ProductCardProps) {
             </Button>
 
             {product.ar_enabled && (
-              <Link href={`/ar?product=${product.id}`}>
+              <Link
+                href={`/ar?product=${product.id}`}
+                onMouseEnter={preloadARViewer}
+                onFocus={preloadARViewer}
+              >
                 <Button variant="outline" size="icon" aria-label={t('card.ar')}>
                   <ScanEye className="h-4 w-4" aria-hidden="true" />
                 </Button>

@@ -1,5 +1,6 @@
 'use client'
 
+import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -9,16 +10,20 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   isLoading?: boolean
 }
 
-export function Button({
-  variant = 'primary',
-  size = 'md',
-  className = '',
-  children,
-  isLoading = false,
-  disabled,
-  type = 'button',
-  ...props
-}: ButtonProps) {
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  function Button(
+    {
+      variant = 'primary',
+      size = 'md',
+      className = '',
+      children,
+      isLoading = false,
+      disabled,
+      type = 'button',
+      ...props
+    },
+    ref
+  ) {
   const baseStyles = `
     inline-flex items-center justify-center gap-2 rounded-full font-medium
     transition-all duration-200 ease-flore
@@ -66,6 +71,7 @@ export function Button({
 
   return (
     <button
+      ref={ref}
       type={type}
       className={cn(baseStyles, variants[variant], sizes[size], className)}
       disabled={disabled || isLoading}
@@ -80,4 +86,7 @@ export function Button({
       {children}
     </button>
   )
-}
+  }
+)
+
+Button.displayName = 'Button'
