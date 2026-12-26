@@ -7,6 +7,7 @@ import { Heart, ScanEye, ArrowLeft, Check, Copy, MessageCircle } from 'lucide-re
 import { useCart } from '@/lib/store/cart-store'
 import { useWishlist } from '@/lib/store/wishlist-store'
 import { notifyAddedToCart } from '@/lib/toast-cart'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { Button } from '@/components/ui/Button'
 import { FlowerAddButton } from '@/components/ui/FlowerAddButton'
 import { Badge } from '@/components/ui/Badge'
@@ -21,6 +22,7 @@ export default function ProductDetailClient({ product }: { product: Product }) {
   const [quantity, setQuantity] = useState(1)
   const [copied, setCopied] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const { t, lang } = useLanguage()
 
   const addItem = useCart((state) => state.addItem)
   const wishlistHas = useWishlist((state) => state.has)
@@ -31,6 +33,9 @@ export default function ProductDetailClient({ product }: { product: Product }) {
   }, [])
 
   const isWishlisted = mounted ? wishlistHas(product.id) : false
+  const displayName = lang === 'en' ? (product.name_en || product.name) : product.name
+  const displayDescription =
+    lang === 'en' ? (product.description_en || product.description) : product.description
 
   const handleShare = async () => {
     const url = window.location.href
@@ -63,7 +68,7 @@ export default function ProductDetailClient({ product }: { product: Product }) {
         <span className="flex h-11 w-11 items-center justify-center rounded-full border border-flore-border/70 bg-flore-card shadow-luxury-soft transition-all duration-200 ease-flore group-hover:border-flore-primary/40">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </span>
-        العودة للمجموعة
+        {t('product.backToCatalog')}
       </Link>
 
       <div className="grid items-start gap-10 md:grid-cols-2 lg:gap-14">
@@ -96,9 +101,9 @@ export default function ProductDetailClient({ product }: { product: Product }) {
         >
           {/* العنوان */}
           <header>
-            <p className="flore-eyebrow flore-eyebrow-right mb-3">المجموعة</p>
-            <h1 className="font-amiri text-3xl font-bold leading-snug text-flore-text-primary md:text-4xl">
-              {product.name}
+            <p className="flore-eyebrow flore-eyebrow-right mb-3">{t('product.eyebrow')}</p>
+            <h1 className="font-amiri text-3xl font-bold leading-snug text-flore-text-primary md:text-4xl" dir="auto">
+              {displayName}
             </h1>
             {product.name_en && (
               <p className="mt-1.5 font-display text-lg italic tracking-wide text-flore-text-secondary" dir="ltr">
@@ -111,27 +116,27 @@ export default function ProductDetailClient({ product }: { product: Product }) {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <p className="font-amiri text-3xl font-bold text-flore-primary">
               <span className="flore-price" dir="ltr">{formatPrice(product.price, '')}</span>
-              <span className="mr-1.5 text-base font-medium text-flore-text-secondary">د.أ</span>
+              <span className="mr-1.5 text-base font-medium text-flore-text-secondary">{t('common.currency')}</span>
             </p>
-            <span className="text-sm text-flore-text-secondary">شامل الضريبة</span>
+            <span className="text-sm text-flore-text-secondary">{t('product.taxIncluded')}</span>
           </div>
 
           {/* الوصف */}
-          {product.description && (
+          {displayDescription && (
             <div className="rounded-3xl border border-flore-border/70 bg-flore-card p-6 shadow-luxury-soft">
-              <p className="text-[15px] leading-loose text-flore-text-secondary">
-                {product.description}
+              <p className="text-[15px] leading-loose text-flore-text-secondary" dir="auto">
+                {displayDescription}
               </p>
             </div>
           )}
 
           {/* الكمية */}
           <div className="flex items-center gap-4">
-            <span className="text-sm font-medium text-flore-text-primary">الكمية:</span>
+            <span className="text-sm font-medium text-flore-text-primary">{t('product.quantity')}</span>
             <div className="flex items-center rounded-full border border-flore-border/70 bg-flore-card p-1 shadow-luxury-soft">
               <button
                 onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                aria-label="تقليل الكمية"
+                aria-label={t('product.decrease')}
                 disabled={quantity <= 1}
                 className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-flore-text-primary transition-colors duration-200 ease-flore hover:bg-flore-subtle active:scale-95 disabled:opacity-40"
               >
@@ -142,7 +147,7 @@ export default function ProductDetailClient({ product }: { product: Product }) {
               </span>
               <button
                 onClick={() => setQuantity(quantity + 1)}
-                aria-label="زيادة الكمية"
+                aria-label={t('product.increase')}
                 className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-flore-text-primary transition-colors duration-200 ease-flore hover:bg-flore-subtle active:scale-95"
               >
                 +
@@ -156,10 +161,10 @@ export default function ProductDetailClient({ product }: { product: Product }) {
               variant="primary"
               onClick={() => {
                 addItem({ product, quantity })
-                notifyAddedToCart(product.name)
+                notifyAddedToCart(t('toast.added', { name: displayName }), t('toast.viewCart'))
               }}
             >
-              أضف لهديتك — <span className="flore-price">{formatPrice(product.price * quantity, '')}</span> د.أ
+              {t('product.addToGift')} — <span className="flore-price">{formatPrice(product.price * quantity, '')}</span> {t('common.currency')}
             </FlowerAddButton>
 
             <div className="flex gap-3">
@@ -173,7 +178,7 @@ export default function ProductDetailClient({ product }: { product: Product }) {
                   className={`h-4 w-4 ${isWishlisted ? 'fill-current text-flore-primary' : ''}`}
                   aria-hidden="true"
                 />
-                {isWishlisted ? 'في قائمة المفضلة' : 'المفضلة'}
+                {isWishlisted ? t('card.wishlisted') : t('card.wishlist')}
               </Button>
 
               {product.ar_enabled && (
@@ -183,7 +188,7 @@ export default function ProductDetailClient({ product }: { product: Product }) {
                   onClick={() => setShowAR(true)}
                 >
                   <ScanEye className="h-4 w-4" aria-hidden="true" />
-                  تجربة AR
+                  {t('card.ar')}
                 </Button>
               )}
             </div>
@@ -191,30 +196,25 @@ export default function ProductDetailClient({ product }: { product: Product }) {
 
           {/* المشاركة */}
           <div className="flex items-center gap-2 border-t border-flore-border/70 pt-5">
-            <span className="text-sm text-flore-text-secondary">مشاركة:</span>
+            <span className="text-sm text-flore-text-secondary">{t('product.share')}</span>
             <Button variant="ghost" size="sm" onClick={handleShare} className="gap-2">
               {copied ? <Check className="h-4 w-4 text-flore-success" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-              {copied ? 'تم النسخ' : 'نسخ الرابط'}
+              {copied ? t('product.copied') : t('product.copy')}
             </Button>
             <Button variant="ghost" size="sm" onClick={handleWhatsAppShare} className="gap-2">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              واتساب
+              {t('product.whatsapp')}
             </Button>
           </div>
 
           {/* المزايا */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {[
-              'توصيل سريع في عمّان والزرقاء',
-              'زهور طازجة يومياً',
-              'تغليف فاخر مجاني',
-              'ضمان الجودة',
-            ].map((feature) => (
-              <div key={feature} className="flex items-center gap-2.5 rounded-2xl bg-flore-subtle/60 px-4 py-3">
+            {(['benefit.1', 'benefit.2', 'benefit.3', 'benefit.4'] as const).map((key) => (
+              <div key={key} className="flex items-center gap-2.5 rounded-2xl bg-flore-subtle/60 px-4 py-3">
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-flore-sage/30">
                   <Check className="h-3 w-3 text-flore-primary" aria-hidden="true" />
                 </span>
-                <span className="text-sm text-flore-text-secondary">{feature}</span>
+                <span className="text-sm text-flore-text-secondary">{t(key)}</span>
               </div>
             ))}
           </div>
