@@ -49,7 +49,7 @@ export function Footer() {
                 <Phone className="h-[15px] w-[15px] shrink-0 text-flore-sage" />
                 <span className="flore-price" dir="ltr">0788 570 246</span>
               </a>
-              <a href="https://instagram.com/flore_jo" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">
+              <a href="https://instagram.com/flore_jor" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 text-flore-text-secondary hover:text-flore-primary transition-colors duration-200">
                 <Instagram className="h-[15px] w-[15px] shrink-0 text-flore-sage" />
                 <span dir="ltr">@flore_jor</span>
               </a>

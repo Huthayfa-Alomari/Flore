@@ -59,7 +59,7 @@ export const metadata: Metadata = {
     title: 'FLORÉ Luxury | فلوري',
     description: 'بوكيهات فاخرة بتصاميم حصرية في عمّان والزرقاء',
     images: ['/images/og-default.jpg'],
-    creator: '@flore_luxury',
+    creator: '@flore_jor',
   },
   alternates: {
     canonical: 'https://flore.jo',
