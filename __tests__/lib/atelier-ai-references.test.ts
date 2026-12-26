@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { selectAtelierReferences } from '@/lib/atelier/ai-references'
 
-const allowedHosts = ['images.unsplash.com', 'cdn.flore.jo']
+const allowedHosts = ['images.unsplash.com', 'cdn.flore.jo', 'z-cdn.chatglm.cn']
 
 describe('selectAtelierReferences', () => {
   it('prioritizes a flower, greenery and container reference', () => {
@@ -48,6 +48,7 @@ describe('selectAtelierReferences', () => {
         { url: 'http://images.unsplash.com/rose.jpg', label: 'Insecure', purpose: 'flower' },
         { url: 'https://attacker.example/rose.jpg', label: 'Untrusted', purpose: 'flower' },
         { url: 'https://images.unsplash.com/real.jpg', label: 'Trusted', purpose: 'flower' },
+        { url: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/rose.jpg', label: 'Existing FLORÉ image CDN', purpose: 'flower' },
       ],
       greenery: [],
       container: null,
