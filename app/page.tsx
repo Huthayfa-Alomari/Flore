@@ -18,7 +18,7 @@ async function getFeaturedProducts(): Promise<Product[]> {
       .select('*')
       .eq('in_stock', true)
       .order('created_at', { ascending: false })
-      .limit(8)
+      .limit(6)
       .abortSignal(AbortSignal.timeout(4500))
 
     if (error) {

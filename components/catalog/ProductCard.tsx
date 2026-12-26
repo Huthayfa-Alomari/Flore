@@ -8,6 +8,7 @@ import type { Product } from '@/types'
 import { useCart } from '@/lib/store/cart-store'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
+import { EASE_FLORE } from '@/components/ui/Reveal'
 import { formatPrice } from '@/lib/utils'
 
 interface ProductCardProps {
@@ -19,10 +20,10 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
-      transition={{ duration: 0.45, ease: [0.22, 0.61, 0.36, 1] }}
+      transition={{ duration: 0.35, ease: EASE_FLORE }}
       className="group"
     >
       <div className="flore-product-card flore-lift relative bg-flore-card rounded-3xl overflow-hidden border border-flore-border/70 shadow-luxury-soft">

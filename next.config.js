@@ -4,7 +4,6 @@ const { withSentryConfig } = require('@sentry/nextjs')
 const nextConfig = {
   output: 'standalone',
   images: {
-    domains: ['images.unsplash.com', 'localhost'],
     remotePatterns: [
       {
         protocol: 'https',
@@ -17,7 +16,7 @@ const nextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'i.pinimg.com',
+        hostname: 'images.unsplash.com', // صور Seed والصفحة الرئيسية
       },
     ],
     formats: ['image/avif', 'image/webp'],
@@ -61,11 +60,11 @@ const nextConfig = {
 
 module.exports = process.env.SENTRY_DSN
   ? withSentryConfig(nextConfig, {
-    silent: true,
-    org: process.env.SENTRY_ORG,
-    project: process.env.SENTRY_PROJECT,
-    // لا نرفع خرائط المصدر (source maps) بدون توكن — تجنبًا لفشل البناء في بيئات بدون Sentry مُهيأ بالكامل
-    widenClientFileUpload: false,
-    disableLogger: true,
-  })
+      silent: true,
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      // لا نرفع خرائط المصدر (source maps) بدون توكن — تجنبًا لفشل البناء في بيئات بدون Sentry مُهيأ بالكامل
+      widenClientFileUpload: false,
+      disableLogger: true,
+    })
   : nextConfig

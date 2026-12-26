@@ -15,6 +15,7 @@ const config: Config = {
           'primary-dark': 'var(--flore-primary-dark)',
           gold: 'var(--flore-gold)',
           'gold-dark': 'var(--flore-gold-dark)',
+          'gold-ink': 'var(--flore-gold-ink)',
           bg: 'var(--flore-bg)',
           'bg-alt': 'var(--flore-bg-alt)',
           card: 'var(--flore-card)',
@@ -49,21 +50,11 @@ const config: Config = {
         flore: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
       },
       animation: {
-        marquee: 'marquee 25s linear infinite',
-        float: 'float 6s ease-in-out infinite',
         'fade-up': 'fade-up 280ms cubic-bezier(0.22, 0.61, 0.36, 1) both',
         'fade-in': 'fade-in 300ms ease-out both',
         shimmer: 'shimmer 2.2s linear infinite',
       },
       keyframes: {
-        marquee: {
-          '0%': { transform: 'translateX(0%)' },
-          '100%': { transform: 'translateX(-50%)' },
-        },
-        float: {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-20px)' },
-        },
         'fade-up': {
           from: { opacity: '0', transform: 'translateY(14px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
