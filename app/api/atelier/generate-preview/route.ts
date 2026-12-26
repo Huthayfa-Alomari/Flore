@@ -94,6 +94,7 @@ function getAllowedReferenceHosts() {
     'plus.unsplash.com',
     'i.pinimg.com',
     'images.pexels.com',
+    'z-cdn.chatglm.cn',
   ])
 
   try {
