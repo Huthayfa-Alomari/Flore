@@ -68,6 +68,34 @@ function describeFlower(name: string, qty: number, color: string | null) {
   return visual ? `${qty} ${visual}` : `${qty} ${name} flowers${color ? ` in ${color}` : ''}`
 }
 
+function describeContainer(container: ContainerRow | null) {
+  if (!container) return CONTAINER_PROMPT_LABELS.wrap
+
+  const identity = `${container.name} ${container.name_ar || ''}`.toLowerCase()
+  if (identity.includes('ceramic') || identity.includes('سيراميك')) {
+    return 'a refined ceramic vase'
+  }
+  if (identity.includes('glass') || identity.includes('زجاج')) {
+    return 'a clear glass vase'
+  }
+  if (identity.includes('basket') || identity.includes('سلة')) {
+    return 'a woven flower basket'
+  }
+  if (identity.includes('box') || identity.includes('صندوق')) {
+    return 'a structured luxury flower box'
+  }
+  if (
+    identity.includes('no vase') ||
+    identity.includes('بدون مزهرية') ||
+    identity.includes('wrap') ||
+    identity.includes('تغليف')
+  ) {
+    return 'elegant luxury bouquet paper wrapping'
+  }
+
+  return `${container.name} (${CONTAINER_PROMPT_LABELS[container.container_type || ''] || 'selected flower container'})`
+}
+
 function buildPrompt(
   flowerDesc: string,
   greeneryDesc: string,
@@ -338,10 +366,7 @@ export async function POST(request: NextRequest) {
     return `${selected.qty} ${row.name}`
   }).join(', ')
 
-  const containerType = containerRow?.container_type || 'wrap'
-  const containerDesc = containerRow
-    ? `${containerRow.name} — ${CONTAINER_PROMPT_LABELS[containerType] || 'selected flower container'}`
-    : CONTAINER_PROMPT_LABELS.wrap
+  const containerDesc = describeContainer(containerRow)
   const sizeDescription = sizeRow
     ? `${sizeRow.stem_count} stems, ${sizeKey || 'selected'} size`
     : sizeKey
