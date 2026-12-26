@@ -915,6 +915,26 @@ export default function AtelierPage() {
     [selectedFlowers]
   )
 
+  // A selected size is a contractual stem count, not just a price multiplier.
+  // If size data is unavailable, keep the existing graceful fallback.
+  const isStemCountComplete =
+    totalFlowers > 0 &&
+    (!selectedSizeObj || totalFlowers === selectedSizeObj.stem_count)
+
+  const stemCountStatusText = selectedSizeObj
+    ? totalFlowers === selectedSizeObj.stem_count
+      ? t("atelier.size.stemsComplete", { target: selectedSizeObj.stem_count })
+      : totalFlowers < selectedSizeObj.stem_count
+        ? t("atelier.size.stemsRemaining", {
+            count: selectedSizeObj.stem_count - totalFlowers,
+            target: selectedSizeObj.stem_count,
+          })
+        : t("atelier.size.stemsExcess", {
+            count: totalFlowers - selectedSizeObj.stem_count,
+            target: selectedSizeObj.stem_count,
+          })
+    : ""
+
   const totalGreenery = useMemo(
     () =>
       Object.values(selectedGreenery).reduce(
@@ -1260,10 +1280,14 @@ export default function AtelierPage() {
         return totalFlowers > 0
       }
 
-      // Greenery, container, size and message are all optional.
+      if (step === "size" && selectedSizeObj) {
+        return totalFlowers === selectedSizeObj.stem_count
+      }
+
+      // Greenery, container, size and message are optional when size data is unavailable.
       return true
     },
-    [totalFlowers]
+    [totalFlowers, selectedSizeObj]
   )
 
   const goToStep = useCallback(
@@ -1278,7 +1302,11 @@ export default function AtelierPage() {
 
   const nextStep = useCallback(() => {
     if (!stepIsValid(activeStep)) {
-      toast.error(t("atelier.validation.needFlowers"))
+      toast.error(
+        activeStep === "size" && selectedSizeObj
+          ? t("atelier.validation.stemCount", { count: selectedSizeObj.stem_count })
+          : t("atelier.validation.needFlowers")
+      )
       return
     }
 
@@ -1287,7 +1315,7 @@ export default function AtelierPage() {
     setActiveStep(STEPS[nextIndex].key)
     setMaxUnlocked(current => Math.max(current, nextIndex))
     scrollToStep()
-  }, [activeStep, stepIndex, stepIsValid, t, scrollToStep])
+  }, [activeStep, stepIndex, stepIsValid, selectedSizeObj, t, scrollToStep])
 
   const prevStep = useCallback(() => {
     const prevIndex = Math.max(stepIndex - 1, 0)
@@ -1306,6 +1334,13 @@ export default function AtelierPage() {
     useCallback(async () => {
       if (totalFlowers === 0) {
         toast.error(t("atelier.ai.needFlowers"))
+        return
+      }
+
+      if (!isStemCountComplete) {
+        toast.error(t("atelier.validation.stemCount", {
+          count: selectedSizeObj?.stem_count || totalFlowers,
+        }))
         return
       }
 
@@ -1415,6 +1450,8 @@ export default function AtelierPage() {
       }
     }, [
       totalFlowers,
+      isStemCountComplete,
+      selectedSizeObj,
       isGeneratingAi,
       aiRemaining,
       selectedFlowers,
@@ -1435,6 +1472,13 @@ export default function AtelierPage() {
   const handleAddToCart = useCallback(() => {
     if (totalFlowers === 0) {
       toast.error(t("atelier.ai.needFlowers"))
+      return
+    }
+
+    if (!isStemCountComplete) {
+      toast.error(t("atelier.validation.stemCount", {
+        count: selectedSizeObj?.stem_count || totalFlowers,
+      }))
       return
     }
 
@@ -1635,6 +1679,7 @@ export default function AtelierPage() {
     )
   }, [
     totalFlowers,
+    isStemCountComplete,
     selectedFlowers,
     selectedGreenery,
     selectedSize,
@@ -1977,6 +2022,17 @@ export default function AtelierPage() {
               </span>
             </div>
           )}
+
+          {selectedSizeObj && !isStemCountComplete && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-xl bg-flore-gold/10 px-3 py-2 text-xs font-medium text-flore-text-primary"
+              dir="auto"
+            >
+              {stemCountStatusText}
+            </p>
+          )}
         </div>
 
         {/* Estimated total */}
@@ -2017,7 +2073,7 @@ export default function AtelierPage() {
           size="lg"
           className="w-full"
           onClick={handleGenerateAiPreview}
-          disabled={totalFlowers === 0 || aiRemaining === 0}
+          disabled={!isStemCountComplete || aiRemaining === 0}
           isLoading={isGeneratingAi}
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -2043,7 +2099,7 @@ export default function AtelierPage() {
           size="lg"
           className="w-full"
           onClick={handleAddToCart}
-          disabled={totalFlowers === 0 || added}
+          disabled={!isStemCountComplete || added}
         >
           {added ? (
             <>
@@ -2674,6 +2730,22 @@ export default function AtelierPage() {
                       })}
                     </div>
                   )}
+
+                  {selectedSizeObj && (
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className={cn(
+                        "mt-5 rounded-2xl border px-4 py-3 text-sm font-medium",
+                        isStemCountComplete
+                          ? "border-flore-success/30 bg-flore-success/5 text-flore-success"
+                          : "border-flore-gold/30 bg-flore-gold/10 text-flore-text-primary"
+                      )}
+                      dir="auto"
+                    >
+                      {stemCountStatusText}
+                    </p>
+                  )}
                 </section>
               </Reveal>
             )}
@@ -2822,7 +2894,7 @@ export default function AtelierPage() {
                 variant="gold"
                 className="min-h-[48px] px-6"
                 onClick={handleAddToCart}
-                disabled={totalFlowers === 0 || added}
+                disabled={!isStemCountComplete || added}
               >
                 {added ? (
                   <Check className="h-4 w-4" aria-hidden="true" />
