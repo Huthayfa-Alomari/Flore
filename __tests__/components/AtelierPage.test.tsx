@@ -175,7 +175,7 @@ describe('AtelierPage', () => {
       expect(item.bouquetSelection?.vaseId).toBe('c-vase')
       expect(item.bouquetSelection?.wrapId).toBeNull()
 
-      expect(item.bouquetSelection?.flowers).toEqual([{ id: 'f1', qty: 2 }])
+      expect(item.bouquetSelection?.flowers).toEqual([{ id: 'f1', qty: 10 }])
       expect(item.bouquetSelection?.greenery).toEqual([{ id: 'g1', qty: 1 }])
       expect(item.customization?.message).toBe('مبروك')
     })
@@ -186,6 +186,29 @@ describe('AtelierPage', () => {
     expect(await screen.findByText('اختر الحجم')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /صغيرة/ })).toHaveAttribute('aria-pressed', 'true')
     expect(totalFromCard()).toBe('89.00')
+  })
+
+  it('prevents advancing when the selected size and flower stem count do not match', async () => {
+    render(<AtelierPage />)
+
+    expect(await screen.findByText('اختر زهورك')).toBeInTheDocument()
+
+    const increaseRoses = screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' })
+    for (let i = 0; i < 9; i++) fireEvent.click(increaseRoses)
+
+    clickNext()
+    expect(await screen.findByText('أضف الأخضرية')).toBeInTheDocument()
+    clickNext()
+    expect(await screen.findByText('اختر الوعاء')).toBeInTheDocument()
+    clickNext()
+    expect(await screen.findByText('اختر الحجم')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /صغيرة/ }))
+    clickNext()
+
+    expect(screen.getByText('اختر الحجم')).toBeInTheDocument()
+    expect(screen.queryByText('كرت الإهداء')).not.toBeInTheDocument()
+    expect(screen.getAllByText(/أضف 1 ساقاً/).length).toBeGreaterThan(0)
   })
 
   it('caps quantities at the API limit of 20 stems per type', async () => {
