@@ -123,6 +123,7 @@ function getAllowedReferenceHosts() {
     'i.pinimg.com',
     'images.pexels.com',
     'z-cdn.chatglm.cn',
+    'upload.wikimedia.org',
   ])
 
   try {
