@@ -151,7 +151,6 @@
         @apply text-xs uppercase;
         letter-spacing: 0.38em;
         color: var(--flore-gold-ink);
-        direction: ltr;
         text-align: center;
     }
     .flore-eyebrow-right {
