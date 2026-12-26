@@ -374,7 +374,7 @@ export async function POST(request: NextRequest) {
     try {
       imageBuffer = await generateWithFlux2(prompt, referenceImages, {
         apiKey: process.env.BFL_API_KEY,
-        timeoutMs: 40_000,
+        timeoutMs: 29_000,
       })
     } catch (error) {
       console.error('[atelier] FLUX.2 generation failed:', error instanceof Error ? error.message : 'unknown')
@@ -382,7 +382,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!imageBuffer) {
-    imageBuffer = await generateWithOpenRouter(prompt, referenceImages, 34_000)
+    imageBuffer = await generateWithOpenRouter(prompt, referenceImages, 15_000)
   }
   if (!imageBuffer) {
     return NextResponse.json({
