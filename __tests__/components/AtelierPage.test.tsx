@@ -126,28 +126,28 @@ describe('AtelierPage', () => {
 
     expect(await screen.findByText('اختر زهورك')).toBeInTheDocument()
 
-    // 1) Two red roses: 2 × 8 = 16, default classic ×1.5 → 24.00
-    fireEvent.click(screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' }))
-    fireEvent.click(screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' }))
-    await waitFor(() => expect(totalFromCard()).toBe('24.00'))
+    // 1) Ten red roses exactly fill the Petite size selected later.
+    const increaseRoses = screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' })
+    for (let i = 0; i < 10; i++) fireEvent.click(increaseRoses)
+    await waitFor(() => expect(totalFromCard()).toBe('120.00'))
 
-    // 2) One eucalyptus: (16 + 2) × 1.5 = 27.00
+    // 2) One eucalyptus: (80 + 2) × 1.5 = 123.00
     clickNext()
     expect(await screen.findByText('أضف الأخضرية')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'زيادة كمية أوكاليبتوس' }))
-    await waitFor(() => expect(totalFromCard()).toBe('27.00'))
+    await waitFor(() => expect(totalFromCard()).toBe('123.00'))
 
-    // 3) Glass vase container: (16 + 2 + 7) × 1.5 = 37.50
+    // 3) Glass vase container: (80 + 2 + 7) × 1.5 = 133.50
     clickNext()
     expect(await screen.findByText('اختر الوعاء')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /مزهرية زجاجية/ }))
-    await waitFor(() => expect(totalFromCard()).toBe('37.50'))
+    await waitFor(() => expect(totalFromCard()).toBe('133.50'))
 
-    // 4) Petite size ×1.0: 16 + 2 + 7 = 25.00
+    // 4) Petite size ×1.0: 80 + 2 + 7 = 89.00
     clickNext()
     expect(await screen.findByText('اختر الحجم')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /صغيرة/ }))
-    await waitFor(() => expect(totalFromCard()).toBe('25.00'))
+    await waitFor(() => expect(totalFromCard()).toBe('89.00'))
 
     // 5) Gift message, then add to cart
     clickNext()
@@ -165,8 +165,8 @@ describe('AtelierPage', () => {
 
       const item = items[0]
       // The client estimate equals the server's recompute:
-      // (2×8 + 1×2 + 7) × 1.0
-      expect(item.product.price).toBe(25)
+      // (10×8 + 1×2 + 7) × 1.0
+      expect(item.product.price).toBe(89)
       expect(item.product.currency).toBe('JOD')
       expect(item.bouquetSelection?.sizeKey).toBe('petite')
 
@@ -185,7 +185,7 @@ describe('AtelierPage', () => {
     fireEvent.click(backButtons[0])
     expect(await screen.findByText('اختر الحجم')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /صغيرة/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(totalFromCard()).toBe('25.00')
+    expect(totalFromCard()).toBe('89.00')
   })
 
   it('caps quantities at the API limit of 20 stems per type', async () => {
@@ -221,7 +221,8 @@ describe('AtelierPage', () => {
 
     await screen.findByText('اختر زهورك')
 
-    fireEvent.click(screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' }))
+    const increaseRoses = screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' })
+    for (let i = 0; i < 20; i++) fireEvent.click(increaseRoses)
     fireEvent.click(screen.getByRole('button', { name: /اعرضني باقتي/ }))
 
     await waitFor(() => {
@@ -248,7 +249,8 @@ describe('AtelierPage', () => {
 
     await screen.findByText('اختر زهورك')
 
-    fireEvent.click(screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' }))
+    const increaseRoses = screen.getByRole('button', { name: 'زيادة كمية وردة حمراء' })
+    for (let i = 0; i < 20; i++) fireEvent.click(increaseRoses)
     fireEvent.click(screen.getByRole('button', { name: /اعرضني باقتي/ }))
 
     const image = await screen.findByAltText('معاينة بالذكاء الاصطناعي لباقتك المخصصة')
