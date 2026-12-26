@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { selectAtelierReferences } from '@/lib/atelier/ai-references'
 
-const allowedHosts = ['images.unsplash.com', 'cdn.flore.jo', 'z-cdn.chatglm.cn']
+const allowedHosts = ['images.unsplash.com', 'images.pexels.com', 'upload.wikimedia.org', 'cdn.flore.jo', 'z-cdn.chatglm.cn']
 
 describe('selectAtelierReferences', () => {
   it('prioritizes a flower, greenery and container reference', () => {
@@ -75,6 +75,27 @@ describe('selectAtelierReferences', () => {
 
     expect(references).toHaveLength(1)
     expect(references[0].url).toContain('z-cdn.chatglm.cn')
+  })
+
+  it('accepts approved Pexels and Wikimedia reference hosts', () => {
+    const references = selectAtelierReferences({
+      flowers: [{
+        url: 'https://images.pexels.com/photos/11257587/pexels-photo-11257587.jpeg',
+        label: 'Pittosporum',
+        purpose: 'greenery',
+      }],
+      greenery: [],
+      container: {
+        url: 'https://upload.wikimedia.org/wikipedia/commons/0/07/ruscus.jpg',
+        label: 'Ruscus',
+        purpose: 'container',
+      },
+    }, allowedHosts)
+
+    expect(references.map((item) => item.url)).toEqual([
+      'https://images.pexels.com/photos/11257587/pexels-photo-11257587.jpeg',
+      'https://upload.wikimedia.org/wikipedia/commons/0/07/ruscus.jpg',
+    ])
   })
 
   it('deduplicates the same URL across ingredient categories', () => {
