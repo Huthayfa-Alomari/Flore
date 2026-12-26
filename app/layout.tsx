@@ -63,10 +63,6 @@ export const metadata: Metadata = {
   },
   alternates: {
     canonical: 'https://flore.jo',
-    languages: {
-      'ar-JO': 'https://flore.jo',
-      'en-JO': 'https://flore.jo/en',
-    },
   },
   verification: {
     google: 'your-google-verification-code',
