@@ -39,7 +39,7 @@ export default function CartPage() {
           <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-flore-subtle flex items-center justify-center">
             <ShoppingBag className="h-9 w-9 text-flore-primary" strokeWidth={1.5} />
           </div>
-          <p className="flore-eyebrow mb-3">YOUR CART</p>
+          <p className="flore-eyebrow mb-3">سلتك</p>
           <h1 className="font-amiri text-3xl font-bold text-flore-text-primary mb-3">لم تختر هديتك بعد</h1>
           <p className="text-flore-text-secondary mb-8 leading-loose">
             كل هدية تبدأ بزهرة واحدة — استكشف مجموعتنا أو صمّم باقة تعبّر عنك
@@ -70,7 +70,7 @@ export default function CartPage() {
           animate={{ opacity: 1, y: 0 }}
         >
           <div className="text-center mb-10">
-            <p className="flore-eyebrow mb-3">YOUR CART</p>
+            <p className="flore-eyebrow mb-3">سلتك</p>
             <h1 className="font-amiri text-4xl font-bold text-flore-text-primary">
               سلة المشتريات
               <span className="text-flore-text-secondary text-2xl font-normal mr-2">
@@ -106,29 +106,30 @@ export default function CartPage() {
                     <button
                       onClick={() => removeItem(item.product.id)}
                       aria-label={`حذف ${item.product.name}`}
-                      className="text-flore-text-secondary/60 hover:text-flore-error transition-colors duration-200 cursor-pointer p-1"
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-flore-text-secondary/70 hover:text-flore-error transition-colors duration-200 cursor-pointer"
                     >
                       <Trash2 className="h-[18px] w-[18px]" />
                     </button>
                   </div>
                   <div className="flex items-center justify-between mt-4">
-                    <div className="flex items-center gap-1 bg-flore-subtle rounded-full">
+                    <div className="flex items-center gap-0.5 rounded-full bg-flore-subtle p-0.5">
                       <button
                         onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
                         aria-label="تقليل الكمية"
-                        className="p-2 hover:bg-flore-card/70 rounded-full transition-colors duration-200 cursor-pointer text-flore-text-secondary hover:text-flore-primary"
+                        disabled={item.quantity <= 1}
+                        className="flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-200 cursor-pointer text-flore-text-secondary hover:bg-flore-card/70 hover:text-flore-primary disabled:opacity-40 disabled:cursor-not-allowed"
                       >
-                        <Minus className="h-3.5 w-3.5" />
+                        <Minus className="h-4 w-4" />
                       </button>
-                      <span className="w-7 text-center text-sm font-bold flore-price" dir="ltr">
+                      <span className="w-10 text-center text-sm font-bold flore-price" dir="ltr" aria-live="polite">
                         {item.quantity}
                       </span>
                       <button
                         onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
                         aria-label="زيادة الكمية"
-                        className="p-2 hover:bg-flore-card/70 rounded-full transition-colors duration-200 cursor-pointer text-flore-text-secondary hover:text-flore-primary"
+                        className="flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-200 cursor-pointer text-flore-text-secondary hover:bg-flore-card/70 hover:text-flore-primary"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-4 w-4" />
                       </button>
                     </div>
                     <p className="text-lg font-bold text-flore-primary">
@@ -149,7 +150,7 @@ export default function CartPage() {
                 <span className="text-flore-text-secondary text-sm font-normal mr-1">د.أ</span>
               </span>
             </div>
-            <p className="text-[11px] text-flore-text-secondary/70 text-center mb-4">
+            <p className="text-[11px] text-flore-text-secondary text-center mb-4">
               التوصيل والضريبة يُحسبان عند إتمام الطلب
             </p>
             <Button

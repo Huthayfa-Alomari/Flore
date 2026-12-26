@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Heart, ScanEye, ArrowLeft, Check, Copy, MessageCircle } from 'lucide-react'
 import { useCart } from '@/lib/store/cart-store'
 import { useWishlist } from '@/lib/store/wishlist-store'
+import { notifyAddedToCart } from '@/lib/toast-cart'
 import { Button } from '@/components/ui/Button'
 import { FlowerAddButton } from '@/components/ui/FlowerAddButton'
 import { Badge } from '@/components/ui/Badge'
@@ -153,7 +154,10 @@ export default function ProductDetailClient({ product }: { product: Product }) {
           <div className="flex flex-col gap-3">
             <FlowerAddButton
               variant="primary"
-              onClick={() => addItem({ product, quantity })}
+              onClick={() => {
+                addItem({ product, quantity })
+                notifyAddedToCart(product.name)
+              }}
             >
               أضف لهديتك — <span className="flore-price">{formatPrice(product.price * quantity, '')}</span> د.أ
             </FlowerAddButton>
