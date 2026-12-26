@@ -7,6 +7,8 @@ import { ProductCard } from '@/components/catalog/ProductCard'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { categories, debounce } from '@/lib/utils'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import type { TranslationKey } from '@/lib/i18n/dictionaries'
 import type { Product } from '@/types'
 
 type SortOption = 'newest' | 'price_asc' | 'price_desc'
@@ -47,6 +49,7 @@ export default function CatalogClient({
 }: CatalogClientProps) {
   const router = useRouter()
   const [searchInput, setSearchInput] = useState(searchTerm)
+  const { t } = useLanguage()
 
   // Keep the field in sync when the URL changes (e.g. browser back, category chips)
   useEffect(() => {
@@ -77,12 +80,12 @@ export default function CatalogClient({
     <div className="flore-catalog-page flore-container py-10 md:py-14">
       {/* Header */}
       <div className="text-center mb-10 md:mb-14">
-        <p className="flore-eyebrow mb-4">المجموعة</p>
+        <p className="flore-eyebrow mb-4">{t('catalog.eyebrow')}</p>
         <h1 className="font-amiri text-4xl md:text-5xl font-bold text-flore-text-primary mb-4">
-          مجموعتنا الفاخرة
+          {t('catalog.title')}
         </h1>
         <p className="text-flore-text-secondary max-w-2xl mx-auto leading-loose">
-          اكتشف تشكيلتنا الواسعة من البوكيهات الفاخرة، الزهور المحفوظة، المزهريات والهدايا المميزة
+          {t('catalog.subtitle')}
         </p>
       </div>
 
@@ -93,8 +96,8 @@ export default function CatalogClient({
           <Search className="absolute right-4 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-flore-text-secondary pointer-events-none" aria-hidden="true" />
           <Input
             type="search"
-            aria-label="ابحث عن منتج"
-            placeholder="ابحث عن منتج..."
+            aria-label={t('catalog.searchLabel')}
+            placeholder={t('catalog.searchPlaceholder')}
             value={searchInput}
             className="pr-12 rounded-full"
             onChange={(e) => {
@@ -117,7 +120,7 @@ export default function CatalogClient({
                   router.push(catalogUrl(state, { category: cat.id, page: 1 }), { scroll: false })
                 }
               >
-                {cat.label}
+                {t(`category.${cat.id}` as TranslationKey)}
               </Button>
             ))}
           </div>
@@ -130,11 +133,11 @@ export default function CatalogClient({
                 router.push(catalogUrl(state, { sort: e.target.value as SortOption, page: 1 }), { scroll: false })
               }
               className="min-h-11 bg-flore-card border border-flore-border rounded-full px-4 py-2 text-sm text-flore-text-primary cursor-pointer transition-colors duration-200 hover:border-flore-sage focus:outline-none focus:ring-4 focus:ring-flore-primary/10"
-              aria-label="ترتيب النتائج"
+              aria-label={t('catalog.sortLabel')}
             >
-              <option value="newest">الأحدث</option>
-              <option value="price_asc">السعر: من الأقل</option>
-              <option value="price_desc">السعر: من الأعلى</option>
+              <option value="newest">{t('catalog.sort.newest')}</option>
+              <option value="price_asc">{t('catalog.sort.priceAsc')}</option>
+              <option value="price_desc">{t('catalog.sort.priceDesc')}</option>
             </select>
           </div>
         </div>
@@ -144,12 +147,9 @@ export default function CatalogClient({
       {products.length > 0 ? (
         <>
           <p className="text-center text-sm text-flore-text-secondary mb-6" role="status">
-            <span className="flore-price" dir="ltr">{total}</span> منتج
-            {total > pageSize && (
-              <>
-                {' '}· صفحة <span className="flore-price" dir="ltr">{page}</span> من <span className="flore-price" dir="ltr">{totalPages}</span>
-              </>
-            )}
+            {total > pageSize
+              ? t('catalog.resultsPaged', { count: total, page, pages: totalPages })
+              : t('catalog.results', { count: total })}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {products.map((product) => (
@@ -159,11 +159,11 @@ export default function CatalogClient({
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <nav className="mt-12 flex items-center justify-center gap-2" aria-label="تصفح الصفحات">
+            <nav className="mt-12 flex items-center justify-center gap-2" aria-label={t('catalog.pagination')}>
               <Button
                 variant="outline"
                 size="icon"
-                aria-label="الصفحة السابقة"
+                aria-label={t('catalog.prevPage')}
                 disabled={page <= 1}
                 onClick={() => goToPage(page - 1)}
               >
@@ -185,7 +185,7 @@ export default function CatalogClient({
                     <Button
                       variant={p === page ? 'primary' : 'outline'}
                       size="sm"
-                      aria-label={`الصفحة ${p}`}
+                      aria-label={t('catalog.pageLabel', { page: p })}
                       aria-current={p === page ? 'page' : undefined}
                       onClick={() => goToPage(p)}
                     >
@@ -196,7 +196,7 @@ export default function CatalogClient({
               <Button
                 variant="outline"
                 size="icon"
-                aria-label="الصفحة التالية"
+                aria-label={t('catalog.nextPage')}
                 disabled={page >= totalPages}
                 onClick={() => goToPage(page + 1)}
               >
@@ -211,16 +211,16 @@ export default function CatalogClient({
             <Search className="h-8 w-8 text-flore-primary" aria-hidden="true" />
           </div>
           <h2 className="font-amiri text-2xl font-bold text-flore-text-primary mb-2">
-            لا توجد منتجات مطابقة
+            {t('catalog.empty.title')}
           </h2>
           <p className="text-flore-text-secondary mb-6">
-            جرب البحث بكلمات مختلفة أو تصفح الفئات الأخرى
+            {t('catalog.empty.text')}
           </p>
           <Button
             variant="outline"
             onClick={() => router.push('/catalog', { scroll: false })}
           >
-            عرض كل المنتجات
+            {t('catalog.empty.reset')}
           </Button>
         </div>
       )}
