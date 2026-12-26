@@ -19,10 +19,12 @@ function createQuery(data = [product]) {
     eq: vi.fn(() => query),
     ilike: vi.fn(() => query),
     order: vi.fn(() => query),
-    limit: vi.fn().mockResolvedValue({ data, error: null }),
+    limit: vi.fn(() => query),
     gte: vi.fn(() => query),
     lte: vi.fn(() => query),
     maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+    then: (resolve: (value: { data: typeof data; error: null }) => unknown, reject?: (reason: unknown) => unknown) =>
+      Promise.resolve({ data, error: null }).then(resolve, reject),
   }
   return query
 }
