@@ -39,7 +39,7 @@ async function requestCompletion(messages: Array<Record<string, unknown>>, useTo
       body: JSON.stringify({
         model: MODEL,
         messages,
-        ...(useTools ? { tools: catalogToolDefinitions, tool_choice: 'auto' } : { tool_choice: 'none' }),
+        ...(useTools ? { tools: catalogToolDefinitions, tool_choice: 'auto' } : {}),
         max_tokens: 700,
         temperature: 0.35,
       }),
