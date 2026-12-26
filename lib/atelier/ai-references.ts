@@ -42,7 +42,7 @@ export function selectAtelierReferences(
     container?: AtelierReferenceCandidate | null
   },
   allowedHosts: string[],
-  maxReferences = 3
+  maxReferences = 8
 ): AtelierReference[] {
   const firstValid = (items: AtelierReferenceCandidate[]) =>
     items.find((item) => item.url && isAllowedHttpsImage(item.url, allowedHosts))
@@ -73,6 +73,6 @@ export function selectAtelierReferences(
       seen.add(item.url)
       return true
     })
-    .slice(0, Math.max(0, Math.min(3, maxReferences)))
+    .slice(0, Math.max(0, Math.min(8, maxReferences)))
     .map(({ url, label, purpose }) => ({ url, label, purpose }))
 }
