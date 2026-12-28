@@ -11,6 +11,7 @@ const badgeVariants = cva(
         secondary: "border-transparent bg-flore-subtle text-flore-text-primary",
         gold: "border-transparent bg-flore-gold text-[#2B2B27]",
         sage: "border-transparent bg-flore-sage/25 text-flore-primary",
+        rose: "border-transparent bg-flore-rose-badge text-flore-rose-ink",
         outline: "border-flore-border text-flore-text-secondary",
       },
     },
@@ -25,9 +26,7 @@ export interface BadgeProps
     VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
-  )
+  return <div className={cn(badgeVariants({ variant }), className)} {...props} />
 }
 
 export { Badge, badgeVariants }

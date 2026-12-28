@@ -63,6 +63,33 @@
     --flore-success: #5A7D5E;
     --flore-error: #B2504A;
     --flore-warning: #B08A4F;
+
+    /* RGB channel twins of the tokens above — Tailwind's /opacity
+       modifiers (bg-flore-bg/85, border-flore-border/70, …) compile
+       against these, in both themes. */
+    --flore-primary-rgb: 31 61 43;
+    --flore-primary-dark-rgb: 22 48 31;
+    --flore-gold-rgb: 196 166 108;
+    --flore-gold-dark-rgb: 169 138 78;
+    --flore-gold-ink-rgb: 122 102 54;
+    --flore-rose-rgb: 184 92 130;
+    --flore-rose-deep-rgb: 158 58 92;
+    --flore-rose-soft-rgb: 246 222 229;
+    --flore-rose-badge-rgb: 240 169 192;
+    --flore-rose-ink-rgb: 87 21 48;
+    --flore-bg-rgb: 245 240 230;
+    --flore-bg-alt-rgb: 237 231 217;
+    --flore-card-rgb: 252 250 245;
+    --flore-subtle-rgb: 237 239 228;
+    --flore-sage-rgb: 169 184 165;
+    --flore-blush-rgb: 240 226 221;
+    --flore-blush-deep-rgb: 199 168 160;
+    --flore-text-primary-rgb: 36 56 44;
+    --flore-text-secondary-rgb: 99 99 90;
+    --flore-border-rgb: 227 218 202;
+    --flore-success-rgb: 90 125 94;
+    --flore-error-rgb: 178 80 74;
+    --flore-warning-rgb: 176 138 79;
 }
 
 [data-theme="dark"] {
@@ -102,6 +129,29 @@
     --flore-success: #7FA983;
     --flore-error: #C97A74;
     --flore-warning: #C9A96B;
+
+    /* Channel twins — keep in sync with the hex tokens above. */
+    --flore-primary-rgb: 78 122 94;
+    --flore-primary-dark-rgb: 85 127 101;
+    --flore-gold-rgb: 210 185 133;
+    --flore-gold-dark-rgb: 224 204 154;
+    --flore-gold-ink-rgb: 224 204 154;
+    --flore-rose-rgb: 217 143 168;
+    --flore-rose-deep-rgb: 229 160 181;
+    --flore-rose-soft-rgb: 58 42 48;
+    --flore-bg-rgb: 22 25 22;
+    --flore-bg-alt-rgb: 27 31 27;
+    --flore-card-rgb: 31 36 32;
+    --flore-subtle-rgb: 39 45 40;
+    --flore-sage-rgb: 85 100 90;
+    --flore-blush-rgb: 44 38 36;
+    --flore-blush-deep-rgb: 138 112 105;
+    --flore-text-primary-rgb: 235 233 225;
+    --flore-text-secondary-rgb: 162 163 152;
+    --flore-border-rgb: 47 53 48;
+    --flore-success-rgb: 127 169 131;
+    --flore-error-rgb: 201 122 116;
+    --flore-warning-rgb: 201 169 107;
 }
 
 @layer base {
@@ -169,6 +219,26 @@
     }
     .flore-eyebrow-right {
         text-align: start;
+    }
+
+    /* Hero kicker — small gold label flanked by two short hairlines,
+       matching the editorial gifting mark above the hero headline. */
+    .flore-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--flore-gold-ink);
+    }
+    .flore-kicker::before,
+    .flore-kicker::after {
+        content: "";
+        width: 1.75rem;
+        height: 1px;
+        flex: none;
+        background: color-mix(in srgb, var(--flore-gold-dark) 55%, transparent);
     }
 
     /* Section rhythm */
