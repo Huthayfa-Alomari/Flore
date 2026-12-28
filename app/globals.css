@@ -4,7 +4,7 @@
 
 /* ═══════════════════════════════════════════════════════════
    FLORÉ Design System — single source of truth
-   Organic Biophilic luxury: ivory · deep sage · champagne gold
+   Editorial gifting: warm cream · deep forest green · soft rose
    Radii 16–24px · motion 150–400ms · zero !important
    ═══════════════════════════════════════════════════════════ */
 
@@ -14,28 +14,37 @@
     --font-noto: "Noto Sans Arabic", Tahoma, Arial, sans-serif;
     --font-display: "Cormorant Garamond", "Times New Roman", serif;
 
-    /* ── Brand ── */
-    --flore-primary: #5E7261;          /* deep sage — buttons, links, active */
-    --flore-primary-dark: #4B5D4D;      /* sage hover (darkens) */
-    --flore-gold: #CBB47F;              /* champagne gold — accents, large text */
-    --flore-gold-dark: #AB915D;        /* deep champagne — decorative only */
-    --flore-gold-ink: #7A6636;         /* accessible bronze — small gold text (5.2:1 on ivory) */
+    /* ── Brand ──
+       The editorial gifting palette: deep forest green carries the
+       luxury voice; soft rose carries the gifting warmth. */
+    --flore-primary: #1F3D2B;          /* deep forest green — buttons, links, active */
+    --flore-primary-dark: #16301F;     /* hover (darkens) */
+    --flore-gold: #C4A66C;              /* champagne gold — decorative accents */
+    --flore-gold-dark: #A98A4E;        /* deep champagne — decorative only */
+    --flore-gold-ink: #7A6636;         /* accessible bronze — small gold text (4.9:1 on cream) */
+
+    /* ── Rose accents — hearts, badges, highlighted words ── */
+    --flore-rose: #B85C82;              /* soft rose — large decorative accents */
+    --flore-rose-deep: #9E3A5C;        /* accessible rose — text accents (5.7:1 on cream) */
+    --flore-rose-soft: #F6DEE5;        /* soft pink fill — icon circles, tints */
+    --flore-rose-badge: #F0A9C0;       /* badge fill — theme-invariant */
+    --flore-rose-ink: #571530;         /* badge text — 7.2:1 on badge fill */
 
     /* ── Surfaces ── */
-    --flore-bg: #FAF9F5;               /* warm ivory */
-    --flore-bg-alt: #F2F0E9;           /* deeper section ivory */
-    --flore-card: #FFFFFF;
-    --flore-subtle: #EFF1EB;           /* sage-tinted fill */
+    --flore-bg: #F5F0E6;               /* warm cream */
+    --flore-bg-alt: #EDE7D9;           /* deeper section cream */
+    --flore-card: #FCFAF5;             /* soft cream-white */
+    --flore-subtle: #EDEFE4;           /* sage-tinted fill */
     --flore-sage: #A9B8A5;             /* decorative sage */
     --flore-blush: #F0E2DD;            /* dusty blush tint */
     --flore-blush-deep: #C7A8A0;
 
     /* ── Ink ── */
-    --flore-text-primary: #2B2B27;      /* charcoal */
-    --flore-text-secondary: #6E6E66;    /* soft stone — 4.5:1 minimum everywhere */
+    --flore-text-primary: #24382C;      /* deep green ink (11:1 on cream) */
+    --flore-text-secondary: #63635A;    /* warm stone — 5.3:1 on cream */
 
     /* ── Lines & Depth ── */
-    --flore-border: #E8E5DD;            /* warm hairline */
+    --flore-border: #E3DACA;            /* warm hairline on cream */
     --flore-shadow:
         0 1px 2px rgba(43, 43, 39, 0.03),
         0 12px 40px -12px rgba(43, 43, 39, 0.10);
@@ -57,11 +66,16 @@
 }
 
 [data-theme="dark"] {
-    --flore-primary: #5D7965;          /* sage kept deep for white-on-sage buttons */
-    --flore-primary-dark: #6F8B77;     /* hover lightens in dark */
+    --flore-primary: #4E7A5E;          /* forest green lifted for dark surfaces (4.9:1 w/ white) */
+    --flore-primary-dark: #557F65;     /* hover lightens in dark */
     --flore-gold: #D2B985;             /* champagne brightens */
     --flore-gold-dark: #E0CC9A;
     --flore-gold-ink: #E0CC9A;         /* already 10:1 on dark surfaces */
+
+    --flore-rose: #D98FA8;             /* soft rose brightens for dark */
+    --flore-rose-deep: #E5A0B5;        /* accessible rose on dark (8.5:1) */
+    --flore-rose-soft: #3A2A30;        /* muted pink-tinted fill */
+    /* rose-badge / rose-ink stay theme-invariant: their contrast is internal */
 
     --flore-bg: #161916;               /* green-black */
     --flore-bg-alt: #1B1F1B;

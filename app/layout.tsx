@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     url: 'https://flore.jo',
     siteName: 'FLORÉ Luxury',
     title: 'FLORÉ Luxury | فلوري - الفخامة في كل تفصيلة',
-    description: 'بوكيهات فاخرة بتصاميم حصرية، توصيل سريع في عمّان والأردن.',
+    description: 'بوكيهات فاخرة بتصاميم حصرية في عمّان والأردن.',
     images: [
       {
         url: '/images/og-default.jpg',
@@ -71,7 +71,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#FAF9F5' },
+    { media: '(prefers-color-scheme: light)', color: '#F5F0E6' },
     { media: '(prefers-color-scheme: dark)', color: '#161916' },
   ],
   width: 'device-width',
